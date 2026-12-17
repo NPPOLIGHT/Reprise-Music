@@ -1,10 +1,11 @@
 """Check actual downstream audio after expiry, suspension and track changes."""
 import sys
 from pathlib import Path
+import json
 from playwright.sync_api import sync_playwright, expect
 
 ROOT=Path(__file__).resolve().parents[1]
-player=ROOT/(sys.argv[1] if len(sys.argv)>1 else 'dist/0.2.1/Reprise.html')
+player=ROOT/(sys.argv[1] if len(sys.argv)>1 else ("dist/"+json.loads((ROOT/"package.json").read_text("utf-8"))["version"]+"/Reprise.html"))
 
 with sync_playwright() as pw:
     browser=pw.chromium.launch(channel='msedge',args=['--mute-audio'])

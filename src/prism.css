@@ -14,8 +14,8 @@ html[data-theme=prism] {
 @media(prefers-reduced-motion:no-preference) {
   /* Keep the idle clock local. Animating an inherited property on body
      invalidates the style of every track, even when the music is paused. */
-  [data-theme=prism] body:not(.heard) :is(.quick,#dock,aside nav .active,#playAll,.sleeve,.vinyl,#edgeWidth,dialog .button,#editPlay) {
-    animation:stardrift 38s linear infinite;
+  [data-theme=prism] body :is(.quick,#dock,aside nav .active,#playAll,#empty .button,#batch .button,.sleeve,.vinyl,#edgeWidth,#level,dialog .button,#editPlay) {
+    animation:stardrift 88s linear infinite;
   }
 }
 [data-theme=prism] :is(.toolbar,aside,#dock,.search) {background:transparent;border-color:var(--line)}
@@ -59,27 +59,27 @@ html[data-theme=prism] {
     calc(-192px * var(--ribbon-phase,0)) calc(96px * var(--ribbon-phase,0)),center;
   -webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);
   -webkit-mask-composite:xor;mask-composite:exclude;
-  animation:orbit 10s linear infinite;
+  animation:orbit 36s linear infinite;
 }
 [data-theme=prism] :is(.sleeve,.vinyl)::after {
   content:"";position:absolute;inset:-2px;z-index:-1;pointer-events:none;border-radius:inherit;
   background:conic-gradient(from var(--prism-angle),var(--rainbow));
-  filter:blur(14px);opacity:.15;animation:orbit 10s linear infinite;
+  filter:blur(14px);opacity:.15;animation:orbit 36s linear infinite;
 }
 [data-theme=prism] :is(.button,#play,.mode,.icon,.themePicker):hover::before {opacity:1}
 [data-theme=prism] :is(#play,#playAll,#editPlay,aside nav .active,.actions button.active,.vinyl) {--prism-edge:calc(var(--edge-width,3px) + .5px)}
 [data-theme=prism] :is(#next,#open,.mode,.vinyl)::before,
-[data-theme=prism] :is(#next,#open,.mode,.vinyl)::after {animation-delay:-3.61s}
+[data-theme=prism] :is(#next,#open,.mode,.vinyl)::after {animation-delay:-13s}
 [data-theme=prism] :is(#prev,#queue,#customize,#like,.sleeve)::before,
-[data-theme=prism] :is(#prev,#queue,#customize,.sleeve)::after {animation-delay:-6.58s}
+[data-theme=prism] :is(#prev,#queue,#customize,.sleeve)::after {animation-delay:-23.7s}
 [data-theme=prism] :is(#prev,#open,.sleepTrigger) {--sky-offset:34px}
 [data-theme=prism] :is(#next,#stats,#playAll) {--sky-offset:95px}
 [data-theme=prism] :is(#moreTools,#queue,#customize) {--sky-offset:161px}
 [data-theme=prism] :is(.mode,#audio,#editPlay) {--sky-offset:59px}
 [data-theme=prism] #stats {--lead:72deg}
-[data-theme=prism] #stats::before {animation-delay:-2s}
+[data-theme=prism] #stats::before {animation-delay:-7.2s}
 [data-theme=prism] #moreTools {--lead:208deg}
-[data-theme=prism] #moreTools::before {animation-delay:-5.78s}
+[data-theme=prism] #moreTools::before {animation-delay:-20.8s}
 [data-theme=prism] .sleeve:before {z-index:2;inset:calc(-1 * var(--prism-edge))}
 [data-theme=prism] .sleeve:after {opacity:.42;filter:blur(30px)}
 [data-theme=prism] :is(.button:hover,#play:hover,.icon:hover,.actions button.active) {color:white;background-color:#171719;}

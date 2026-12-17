@@ -1,10 +1,11 @@
 """Check panel and control bounds after opening animations have finished."""
 from playwright.sync_api import sync_playwright
 from pathlib import Path
+import json
 import sys
 
 ROOT=Path(__file__).resolve().parents[1]
-PLAYER=ROOT/(sys.argv[1] if len(sys.argv)>1 else 'dist/0.2.1/Reprise.html')
+PLAYER=ROOT/(sys.argv[1] if len(sys.argv)>1 else ("dist/"+json.loads((ROOT/"package.json").read_text("utf-8"))["version"]+"/Reprise.html"))
 with sync_playwright() as pw:
  b=pw.chromium.launch(channel='msedge',headless=True,args=['--mute-audio'])
  p=b.new_page()

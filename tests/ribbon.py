@@ -8,7 +8,7 @@ from PIL import Image,ImageChops
 from playwright.sync_api import sync_playwright,expect
 
 ROOT=Path(__file__).resolve().parents[1]
-PAGE=ROOT/(sys.argv[1] if len(sys.argv)>1 else 'dist/0.2.1/Reprise.html')
+PAGE=ROOT/(sys.argv[1] if len(sys.argv)>1 else ("dist/"+json.loads((ROOT/"package.json").read_text("utf-8"))["version"]+"/Reprise.html"))
 
 def check(browser,mobile):
     size={'width':390,'height':821} if mobile else {'width':1280,'height':810}
@@ -25,7 +25,7 @@ def check(browser,mobile):
     def width(name):
         return get(name).evaluate("e=>parseFloat(getComputedStyle(e,'::before').paddingTop)")
     def phase():
-        return p.evaluate("getComputedStyle(document.body).getPropertyValue('--ribbon-phase')")
+        return p.evaluate("getComputedStyle(document.querySelector('#progress')).getPropertyValue('--ribbon-phase')")
     def capture():
         return Image.open(io.BytesIO(get('open').screenshot())).convert('RGB')
 
@@ -89,11 +89,14 @@ def check(browser,mobile):
     assert 300<int(progress.input_value())<460,progress.input_value()
     click('play')
     if mobile:click('collapse')
-    frozen=phase()
-    p.wait_for_timeout(590)
-    assert frozen==phase() and p.locator('.glint').count()==0
+    p.wait_for_timeout(1650)
+    idle=phase()
+    p.wait_for_timeout(500)
+    assert idle!=phase() and p.locator('.glint').count()==0
+    assert p.evaluate("document.getAnimations().filter(a=>a.animationName==='orbit').every(a=>a.playbackRate===1)")
     click('appearance');click('saver')
     p.keyboard.press('Escape')
+    frozen=phase()
     click('play')
     p.wait_for_timeout(550)
     assert frozen==phase() and p.locator('.glint').count()==0

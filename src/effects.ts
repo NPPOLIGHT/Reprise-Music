@@ -63,10 +63,14 @@ export function soundPanel(ctx:AudioContext,t:Transport,changed:()=>void) {
       input('separate').checked=separate
       input('separate').disabled=!device
       for(const [idx,v] of settings.eq.entries()){
-        input('eq'+idx).value=String(v)
+        const slider=input('eq'+idx)
+        slider.value=String(v)
+        slider.setAttribute('aria-valuetext',v+' dB')
+        fillRange(slider)
         byId('value'+idx).textContent=(v>0?'+':'')+v
       }
       input('level').value=volume.value
+      input('level').setAttribute('aria-valuetext',volume.value+'%')
       fillRange(input('level'))
       byId('loudness').textContent=volume.value+'%'
     }
@@ -127,6 +131,7 @@ export function soundPanel(ctx:AudioContext,t:Transport,changed:()=>void) {
       const row=document.createElement('label')
       row.innerHTML='<span>'+hz+' Hz</span><input type="range" id="eq'+i+'" min="-12" max="12" step="1"><output id="value'+i+'"></output>'
       wrap.append(row)
+      input('eq'+i).setAttribute('aria-label',hz+' Hz')
       input('eq'+i).oninput=()=>{settings.eq[i]=Number(input('eq'+i).value);apply();persist()}
     })
     byId('flat').onclick=()=>{settings.eq=initial.eq.map(()=>0);apply();persist()}

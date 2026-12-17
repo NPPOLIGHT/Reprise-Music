@@ -3,6 +3,11 @@ package local.reprise.player;
 import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Insets;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.Color;
+import android.view.View;
+import android.view.Window;
+import android.view.WindowInsetsController;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.WindowInsets;
@@ -12,28 +17,77 @@ import android.media.AudioManager;
 
 public final class PlayerActivity extends Activity {
     private PlayerHost player;
-    private static final int SURFACE = 0xff0b1020;
+    private FrameLayout root;
+    private boolean sideNavigation;
+    private String currentPalette="prism:library";
+
+    // Insets belong to the screen, not the music content. Match their two
+    // surfaces independently: the paper theme has a dark green transport bar.
+    void palette(String appearance) {
+        if(root==null)return;
+        currentPalette=appearance;
+        String name=appearance.split(":",2)[0];
+        boolean detail=appearance.endsWith(":detail");
+        int top=0xff030305,bottom=detail?0xff050507:0xff0b0b0d;
+        switch(name){
+            case "classic":
+                top=detail?0xff14283f:0xffeef2f8;
+                bottom=detail?0xff101929:0xffffffff;break;
+            case "night":
+                top=0xff0a1622;bottom=0xff0b151f;break;
+            case "lines":
+                top=bottom=0xfffdfdfb;break;
+            case "paper":
+                top=0xfff7f1e2;bottom=detail?0xfff5efdf:0xff243831;break;
+        }
+        if(sideNavigation)bottom=top;
+        root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{top,bottom}));
+        Window w=getWindow();
+        if(Build.VERSION.SDK_INT>=29){
+            w.setStatusBarContrastEnforced(false);
+            w.setNavigationBarContrastEnforced(false);
+        }
+        if(Build.VERSION.SDK_INT>=30){
+            if(Build.VERSION.SDK_INT<35){
+                w.setStatusBarColor(Color.TRANSPARENT);
+                w.setNavigationBarColor(Color.TRANSPARENT);
+            }
+            int status=WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS;
+            int nav=WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+            WindowInsetsController controller=w.getInsetsController();
+            if(controller!=null)controller.setSystemBarsAppearance(
+                (Color.luminance(top)>.5?status:0)|(Color.luminance(bottom)>.5?nav:0),status|nav);
+        }else{
+            w.setStatusBarColor(top);
+            w.setNavigationBarColor(bottom);
+            View decor=w.getDecorView();
+            int status=View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR,nav=View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            decor.setSystemUiVisibility((decor.getSystemUiVisibility()&~(status|nav))|
+                (Color.luminance(top)>.5?status:0)|(Color.luminance(bottom)>.5?nav:0));
+        }
+    }
     @Override public void onBackPressed() { player.back(); }
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
-        getWindow().setStatusBarColor(SURFACE);
-        getWindow().setNavigationBarColor(SURFACE);
-        FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(SURFACE);
+        root=new FrameLayout(this);
+        root.setBackgroundColor(0xff030305);
         if (Build.VERSION.SDK_INT >= 30) {
             getWindow().setDecorFitsSystemWindows(false);
             root.setOnApplyWindowInsetsListener((view, event) -> {
                 Insets i = event.getInsets(WindowInsets.Type.systemBars()
                         | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+                Insets nav=event.getInsets(WindowInsets.Type.navigationBars());
+                boolean side=nav.left>0 || nav.right>0;
+                if(side!=sideNavigation){sideNavigation=side;palette(currentPalette);}
                 view.setPadding(i.left, i.top, i.right, i.bottom);
                 return WindowInsets.CONSUMED;
             });
         }
         setVolumeControlStream(AudioManager.STREAM_MUSIC);
         player=PlayerHost.shared(this);
-        player.attach(this,root);
         setContentView(root);
+        player.attach(this,root);
         if (Build.VERSION.SDK_INT >= 33)
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
                     OnBackInvokedDispatcher.PRIORITY_DEFAULT,player::back);

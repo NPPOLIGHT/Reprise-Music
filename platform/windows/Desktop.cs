@@ -12,9 +12,10 @@ namespace Reprise
     {
         private NotifyIcon tray;
         private ToolStripMenuItem play;
-        private Label words;
-        private Form desktop;
-        private string currentLine="余韵";
+        private LyricWindow desktop;
+        private readonly LyricDrawing lyricStyle=new LyricDrawing{Text="余韵"};
+        private ToolStripMenuItem lyricToggle,lyricLock;
+        private Point? lyricCenter;
         private bool hidden;
         private string output="";
         private Timer devices;
@@ -36,7 +37,12 @@ namespace Reprise
             menu.Items.Add(play);
             menu.Items.Add("上一首",null,(s,e)=>Send("previous"));
             menu.Items.Add("下一首",null,(s,e)=>Send("next"));
-            menu.Items.Add("桌面歌词",null,(s,e)=>ToggleWords());
+            lyricToggle=new ToolStripMenuItem("显示桌面歌词",null,(s,e)=>ToggleWords());
+            lyricLock=new ToolStripMenuItem("锁定桌面歌词",null,(s,e)=>{
+                if(desktop!=null)desktop.LockWindow(!desktop.Locked);
+            }){Visible=false};
+            menu.Items.Add(lyricToggle);
+            menu.Items.Add(lyricLock);
             menu.Items.Add("退出",null,(s,e)=>Close());
             tray.ContextMenuStrip=menu;
             tray.DoubleClick+=(s,e)=>Restore();
@@ -91,30 +97,28 @@ namespace Reprise
 
         private void ToggleWords()
         {
-            if(desktop!=null && !desktop.IsDisposed) {
-                desktop.Close();desktop=null;words=null;return;
-            }
-            var area=Screen.FromControl(this).WorkingArea;
-            int w=Math.Min(800,area.Width-36);
-            desktop=new Form {Text="余韵桌面歌词",ShowInTaskbar=false,FormBorderStyle=FormBorderStyle.None,
-                BackColor=Color.FromArgb(17,18,23),TopMost=true,Opacity=.91,StartPosition=FormStartPosition.Manual,
-                Bounds=new Rectangle(area.Left+(area.Width-w)/2,area.Bottom-132,w,76)};
-            words=new Label {Text=currentLine,Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleCenter,
-                Font=new Font("Microsoft YaHei UI",18,FontStyle.Bold),ForeColor=Color.FromArgb(147,236,240),
-                AutoEllipsis=true,UseMnemonic=false,Padding=new Padding(14,0,14,0)};
-            var close=new Button {Text="×",Dock=DockStyle.Right,Width=40,FlatStyle=FlatStyle.Flat,
-                Font=new Font("Segoe UI",14),ForeColor=Color.White};
-            close.FlatAppearance.BorderSize=0;
-            close.Click+=(s,e)=>ToggleWords();
-            Point origin=Point.Empty;
-            words.MouseDown+=(s,e)=>{origin=e.Location;};
-            words.MouseMove+=(s,e)=>{
-                if(e.Button==MouseButtons.Left)desktop.Location=new Point(
-                    desktop.Left+e.X-origin.X,desktop.Top+e.Y-origin.Y);
+            if(desktop!=null && !desktop.IsDisposed){desktop.Close();return;}
+            var area=lyricCenter.HasValue?Screen.FromPoint(lyricCenter.Value).WorkingArea:Screen.FromControl(this).WorkingArea;
+            var overlay=new LyricWindow(lyricStyle,Send,locked=>{
+                lyricLock.Text=locked?"解锁桌面歌词":"锁定桌面歌词";
+                if(locked)Send("notice:桌面歌词已锁定，可从托盘菜单解锁。");
+            });
+            desktop=overlay;
+            lyricToggle.Text="隐藏桌面歌词";
+            lyricLock.Text="锁定桌面歌词";
+            lyricLock.Visible=true;
+            overlay.FormClosed+=(s,e)=>{
+                lyricCenter=overlay.Center;
+                lyricLock.Visible=false;
+                lyricToggle.Text="显示桌面歌词";
+                desktop=null;
             };
-            desktop.Controls.Add(words);
-            desktop.Controls.Add(close);
-            desktop.Show();
+            try{overlay.Present(area,lyricCenter,(float)CurrentScale());}
+            catch(Exception){
+                overlay.Dispose();desktop=null;
+                lyricToggle.Text="显示桌面歌词";lyricLock.Visible=false;
+                Send("notice:无法显示透明歌词，请检查系统显示设置。");
+            }
         }
         private void UpdateDisplay(string data,bool lyric)
         {
@@ -123,10 +127,16 @@ namespace Reprise
             string title=state.ContainsKey("title")?Convert.ToString(state["title"]):"余韵";
             if(lyric) {
                 string text=Convert.ToString(state["line"]);
-                currentLine=String.IsNullOrWhiteSpace(text)?title:text;
-                if(words!=null && !words.IsDisposed)words.Text=currentLine;
+                lyricStyle.Text=String.IsNullOrWhiteSpace(text)?title:text;
+                lyricStyle.Following=state.ContainsKey("following")?Convert.ToString(state["following"]):"";
+                if(desktop!=null)desktop.RefreshPixels();
             } else {
-                play.Text=Convert.ToBoolean(state["playing"])?"暂停":"播放";
+                bool playing=Convert.ToBoolean(state["playing"]);
+                if(lyricStyle.Playing!=playing){
+                    lyricStyle.Playing=playing;
+                    if(desktop!=null)desktop.RefreshPixels();
+                }
+                play.Text=playing?"暂停":"播放";
                 tray.Text=("余韵 · "+title).Substring(0,Math.Min(58,("余韵 · "+title).Length));
             }
         }

@@ -46,7 +46,7 @@ final class MusicFiles {
         return (i>0?name.substring(0,i):name).toLowerCase(Locale.ROOT);
     }
     private void add(JSONArray output,Uri uri,String name,String root,String path,long size,long modified,Uri lrc) throws Exception {
-        if(name==null||!name.matches("(?i).+\\.(mp3|flac|wav|ogg|oga|opus|m4a|aac)"))return;
+        if(name==null||!name.matches("(?i).+\\.(mp3|flac|wav|ogg|oga|opus|m4a|aac|ncm)"))return;
         if(size<=0) {
             try(AssetFileDescriptor f=resolver.openAssetFileDescriptor(uri,"r")){
                 if(f!=null)size=f.getLength();

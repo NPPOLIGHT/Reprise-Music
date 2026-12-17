@@ -1,0 +1,100 @@
+/* A single popover in the top layer, including when hosted by a modal dialog. */
+#choicePopup {
+  --choice-accent:var(--red);--choice-corner:16px;
+  --choice-base:#fffe;--choice-hover:#283c6410;--choice-picked:#fff0f2;
+  --choice-border:#232f421c;--choice-radius:10px;
+  position:fixed;inset:auto;box-sizing:border-box;
+  width:max-content;max-width:min(340px,calc(100vw - 20px));
+  padding:6px;margin:0;visibility:hidden;
+  background:var(--choice-base);color:var(--ink);
+  border:1px solid var(--choice-border);border-radius:var(--choice-corner);
+  font:14px/1.35 var(--body);text-align:left;letter-spacing:normal;
+  overflow-x:hidden;overflow-y:auto;scrollbar-width:thin;
+  scrollbar-color:color-mix(in srgb,var(--tone) 40%,transparent) transparent;
+  overscroll-behavior:contain;user-select:none;
+  box-shadow:0 14px 40px #070d212b,0 2px 6px #070d210b;
+  backdrop-filter:blur(30px) saturate(1.2);-webkit-app-region:no-drag;app-region:no-drag;
+}
+#choicePopup.placed {visibility:visible;transform-origin:50% 0}
+#choicePopup[data-side=top] {transform-origin:50% 100%}
+@keyframes unfoldChoice {from{opacity:0;transform:scale(.962)}}
+@media(prefers-reduced-motion:no-preference) {
+  #choicePopup.placed {animation:unfoldChoice .15s cubic-bezier(.2,.68,.36,1)}
+}
+#choicePopup [role=option] {
+  display:flex;align-items:center;gap:11px;min-height:39px;padding:9px 12px;
+  color:inherit;border-radius:var(--choice-radius);cursor:pointer;
+  scroll-margin-block:6px;transition:background-color .13s,color .13s;
+}
+#choicePopup .choicesTitle {
+  font-weight:550;color:var(--tone);font-size:12px;letter-spacing:.08em;
+  padding:7px 13px 8px;line-height:1.55
+}
+#choicePopup.playModes [role=option] {min-height:43px;padding-inline:13px}
+#choicePopup svg {width:17px;height:17px;stroke-width:1.75;flex:none;fill:none}
+#choicePopup .optionText {flex:1;min-width:0;overflow-wrap:anywhere;line-height:1.5}
+#choicePopup .optionCheck {opacity:0;width:16px;height:16px;stroke-width:2.4}
+#choicePopup [aria-selected=true] .optionCheck {opacity:1}
+#choicePopup [role=option].cursor {background:var(--choice-hover)}
+#choicePopup [aria-selected=true] {background:var(--choice-picked);color:var(--choice-accent);font-weight:600}
+#choicePopup [aria-selected=true].cursor {background:var(--choice-picked)}
+#choicePopup [aria-disabled=true] {opacity:.4;cursor:default}
+#choicePopup .choiceSwatch {width:15px;height:15px;border-radius:50%;flex:none;box-shadow:0 0 0 1px #82848b60 inset}
+#choicePopup [data-value=classic] .choiceSwatch {background:linear-gradient(135deg,#fff 48%,#eb354d 52%)}
+#choicePopup [data-value=paper] .choiceSwatch {background:linear-gradient(135deg,#f8e8bf 48%,#305044 52%)}
+#choicePopup [data-value=night] .choiceSwatch {background:linear-gradient(135deg,#133348 44%,#77e3ca 65%)}
+#choicePopup [data-value=lines] .choiceSwatch {background:linear-gradient(135deg,#fafafa 46%,#161817 50%)}
+#choicePopup [data-value=prism] .choiceSwatch {background:conic-gradient(#56fbef,#647cff,#e150ce,#ff986e,#56fbef)}
+html[data-theme=prism] #choicePopup {
+  --choice-base:linear-gradient(146deg,#1a1c25fa,#0c0c11fa 80%);
+  --choice-border:#eef3ff2c;--choice-hover:#ecf5ff12;
+  --choice-picked:linear-gradient(102deg,#46dcf328,#8075ff1e);
+  box-shadow:0 16px 44px #000b,0 1px 0 #fff1 inset;
+}
+html[data-theme=prism] #choicePopup [aria-selected=true]{box-shadow:inset 0 0 0 1px #60e6ff28}
+html[data-theme=night] #choicePopup {
+  --choice-border:#b4ffea2a;--choice-base:#112530f7;
+  --choice-hover:#9ebcce18;--choice-picked:#61eaba20;--choice-radius:12px;
+}
+html[data-theme=paper] #choicePopup {
+  --choice-corner:8px;--choice-radius:4px;--choice-border:#75573c3d;
+  --choice-base:#faf5e9;--choice-hover:#67513c0e;--choice-picked:#a0451e15;
+  box-shadow:0 9px 23px #40291622;letter-spacing:.02em;
+}
+html[data-theme=paper] #choicePopup .choicesTitle {font-family:var(--book);color:#734326}
+html[data-theme=lines] #choicePopup {
+  --choice-corner:0;--choice-radius:0;--choice-border:var(--ink);
+  --choice-base:var(--bg);--choice-hover:#1214110b;--choice-picked:var(--ink);--choice-accent:var(--bg);
+  box-shadow:3px 3px 0 var(--ink);
+}
+html[data-theme=lines] #choicePopup svg {stroke-width:1.4}
+@media(max-width:745px),(pointer:coarse) {
+  #choicePopup [role=option],#choicePopup.playModes [role=option] {min-height:46px;font-size:15px}
+}
+@media not (forced-colors:active) {
+  html body :is(dialog,.recipe) select:not(.picker select) {
+    appearance:none;color:var(--ink);background-color:var(--control);
+    background-image:var(--choice-arrow);background-position:calc(100% - 10px) center;
+    background-size:13px 13px;background-repeat:no-repeat;
+    padding-inline:10px 29px;cursor:pointer;text-overflow:ellipsis;
+    line-height:1.4;transition:border-color .16s,box-shadow .16s;
+  }
+  :root {
+    --choice-arrow:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%235b6672' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 6l5 5 5-5'/%3E%3C/svg%3E");
+  }
+  html:is([data-theme=night],[data-theme=prism]){
+    --choice-arrow:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23ced4de' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 6l5 5 5-5'/%3E%3C/svg%3E");
+  }
+  html body :is(dialog,.recipe) select:not(.picker select):is(:hover,[aria-expanded=true]) {
+    border-color:color-mix(in srgb,var(--red) 48%,var(--line))
+  }
+  html body dialog select[aria-expanded=true],html .picker:has(select[aria-expanded=true]) {outline:none}
+  html body .picker:has(select[aria-expanded=true]) {color:var(--red)}
+  html body dialog select:not(.picker select):disabled {cursor:default;opacity:.5}
+  html .picker select:disabled {opacity:0}
+  html[data-theme=prism] #choiceLabel:has(select:enabled):hover {color:var(--red);background:#80edff17}
+  html[data-theme=night] #choiceLabel:has(select:enabled):hover {color:var(--red);background:#80f1c81c}
+  html[data-theme=lines] body dialog select {border-radius:0}
+  html[data-theme=paper] body dialog select {border-radius:4px}
+  #looks #schedule select {min-width:80px}
+}

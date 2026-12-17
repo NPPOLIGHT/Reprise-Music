@@ -100,6 +100,7 @@ async function pagedAnalysis(key:string,data:PagedAudio,signal:AbortSignal):Prom
 
 export async function loadTrack(entry:Entry,ctx:AudioContext,signal:AbortSignal):Promise<Track> {
   if (entry.missing) throw new Error('文件暂时离线，重新连接后刷新曲库即可。')
+  if (entry.kind==='NCM') throw new Error('NCM 专属文件请用网易云音乐播放。')
   const size=entry.size??entry.file?.size??0
   const demo=entry.demo
   const info:Details=demo ? {title:entry.name,artist:entry.artist,album:entry.album,encoding:'MP3',sourceRate:entry.rate} :

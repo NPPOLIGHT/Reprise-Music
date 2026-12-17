@@ -4,7 +4,7 @@ import {action,description,sheet,promptText,confirmAction} from './dialogs.ts'
 import {byId,input,select,message,time} from './ui.ts'
 import type {Profile} from './profiles.ts'
 import type {Entry} from './loader.ts'
-import {ref} from './catalog.ts'
+import {externalOnly,ref} from './catalog.ts'
 
 function showConflicts(delta:ReturnType<typeof preview>,entries:Entry[]) {
   const decisions=new Map<string,Strategy>()
@@ -107,11 +107,13 @@ export class Playlists {
       const row=document.createElement('div')
       row.className='listCard'
       const available=p.ids.filter(k=>map.get(k)&&!map.get(k)?.missing).length
+      const external=p.ids.filter(k=>{const e=map.get(k);return e&&!e.missing&&externalOnly(e)}).length
       const btn=document.createElement('button')
       btn.type='button';btn.className='playlistName'
       const title=document.createElement('strong'),count=document.createElement('small')
       title.textContent=p.name
-      count.textContent=p.ids.length+' 首'+(available!==p.ids.length?' · '+(p.ids.length-available)+' 首离线':'')
+      count.textContent=p.ids.length+' 首'+(available!==p.ids.length?' · '+(p.ids.length-available)+' 首离线':'')+
+        (external?' · '+external+' 首 NCM':'')
       btn.append(title,count)
       btn.onclick=()=>{this.selected=p.name;close();this.display()}
       row.append(btn,action('重命名','edit',()=>this.rename(p,close),'',true),

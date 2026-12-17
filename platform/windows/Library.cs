@@ -17,7 +17,7 @@ namespace Reprise
         private readonly Dictionary<string,string> tracks = new Dictionary<string,string>();
         private readonly HashSet<string> singles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> folders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        internal const string Extensions = "*.mp3;*.wav;*.flac;*.ogg;*.oga;*.opus;*.m4a;*.aac";
+        internal const string Extensions = "*.mp3;*.wav;*.flac;*.ogg;*.oga;*.opus;*.m4a;*.aac;*.ncm";
         internal Library(string root)
         {
             home = root;

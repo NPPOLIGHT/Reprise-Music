@@ -7,7 +7,11 @@ import {libraryFiles,hosted,type Registered} from './native.ts'
 type Snapshot = Omit<Entry,'file'|'lyricFile'>
 interface LibraryDB extends DBSchema { tracks:{key:string;value:Snapshot} }
 export const ref=(e:Entry)=>e.key??e.id
-const audio=/\.(mp3|flac|wav|oga|ogg|opus|m4a|aac)$/i
+// External-only references are retained in playlists, but never decoded or
+// put in the automatic playback queue.
+export const externalOnly=(e:Entry)=>e.kind==='NCM'
+export const playable=(e:Entry)=>!e.missing && !externalOnly(e)
+const audio=/\.(mp3|flac|wav|oga|ogg|opus|m4a|aac|ncm)$/i
 export const clean=(s:string)=>s.normalize('NFC').replace(/\\/g,'/').toLocaleLowerCase()
 const stem=(s:string)=>clean(s).replace(/\.[^./]*$/,'')
 export type Manifest={added:number;updated:number;unchanged:number;offline:number;reconnected:number;failed:number}
@@ -97,7 +101,11 @@ export class Catalog {
       } else {
         try {
           const digest=await fingerprint(incoming,signal)
-          const m=await metadata(tagSource(incoming,signal))
+          const split=incoming.name.indexOf(' - ')
+          const m=externalOnly(incoming)
+            ? {title:incoming.name.slice(split<0?0:split+3),artist:split<0?undefined:incoming.name.slice(0,split),
+               album:undefined,duration:undefined,sourceRate:undefined}
+            : await metadata(tagSource(incoming,signal))
           signal.throwIfAborted()
           found={...incoming,key:digest,name:m.title||incoming.name,artist:m.artist,album:m.album,
             seconds:m.duration,rate:m.sourceRate,missing:false}
@@ -116,7 +124,7 @@ export class Catalog {
         found=old
       }
       next.set(found.id,found)
-      if(!found.missing) selected.push(found)
+      if(playable(found)) selected.push(found)
       progress?.(++i,batch.length)
     }
     signal.throwIfAborted()

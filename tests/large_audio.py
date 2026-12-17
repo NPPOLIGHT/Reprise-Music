@@ -6,6 +6,7 @@ optional --fixtures argument can reuse a previous run's dedicated test set.
 import argparse
 import hashlib
 from pathlib import Path
+import json
 import tempfile
 from playwright.sync_api import sync_playwright,expect
 
@@ -127,7 +128,7 @@ def check(player,folder):
 
 def main():
     args=argparse.ArgumentParser()
-    args.add_argument('player',nargs='?',default='dist/0.2.1/Reprise.html')
+    args.add_argument('player',nargs='?',default=("dist/"+json.loads((ROOT/"package.json").read_text("utf-8"))["version"]+"/Reprise.html"))
     args.add_argument('--fixtures',type=Path)
     options=args.parse_args()
     base=ROOT/'build'

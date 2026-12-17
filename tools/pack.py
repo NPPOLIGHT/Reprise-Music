@@ -34,7 +34,7 @@ def pack(dest):
     script = ("const ANALYSIS_WORKER="+json.dumps(code["worker"])+";\n" +
               "const DEMO_BASE64="+json.dumps(audio)+";\n"+code["app"])
     page = read("src/player.html").replace("/*STYLE*/", "\n".join(
-        read("src/"+name+".css") for name in ("style","library","native-views","themes","lines","prism","tools","panels","extension","extras","window-frame")))
+        read("src/"+name+".css") for name in ("style","library","native-views","themes","lines","prism","tools","panels","extension","extras","window-frame","controls","choices","transitions")))
     page = page.replace("/*APP*/", script.replace("</script", "<\\/script"))
     licenses = html.escape("\n".join(notices()))
     page = page.replace("</body>", '<template id="notices">'+licenses+'</template>\n</body>')
@@ -52,4 +52,4 @@ def pack(dest):
 
 
 if __name__ == "__main__":
-    pack(sys.argv[1] if len(sys.argv)>1 else "dist/0.2.1/Reprise.html")
+    pack(sys.argv[1] if len(sys.argv)>1 else "dist/"+json.loads(read("package.json"))["version"]+"/Reprise.html")

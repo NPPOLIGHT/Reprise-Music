@@ -46,7 +46,7 @@ export function lyricsView(seek:(seconds:number)=>void) {
     last=index
     const line=lines[index]?.text || ''
     lyric.textContent=line || (lines.length?'查看歌词':'添加歌词')
-    if(windows)sendHost('lyric:'+JSON.stringify({title,line,following:lines[index+1]?.text??''}))
+    if(windows)sendHost('lyric:'+JSON.stringify({title,line,following:timed?(lines[index+1]?.text??''):''}))
     const box=byId('lyricLines')
     if (!box) return
     box.querySelector('.sung')?.classList.remove('sung')

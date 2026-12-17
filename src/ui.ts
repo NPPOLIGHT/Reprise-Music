@@ -1,6 +1,6 @@
 import {
   createElement, Infinity as InfinityIcon, ListMusic, FolderPlus, Repeat1, ChevronDown,
-  SkipBack, SkipForward, RotateCcw, RotateCw, Play, Pause, Volume2, VolumeX, ScanLine,
+  SkipBack, SkipForward, RotateCcw, RotateCw, Play, Pause, Volume1, Volume2, VolumeX, ScanLine,
   Repeat, Headphones, LocateFixed, Plus, Minus, SlidersHorizontal, HardDrive, Undo2, X,
   FileMusic, Check, AudioLines, CircleStop, ListEnd, Clock3, Heart, Disc3,
   Search, Library, ChevronUp, Folder, Shuffle, ListRestart, FolderOpen
@@ -9,7 +9,7 @@ import {
 const icons = {
   infinity: InfinityIcon, list: ListMusic, add: FolderPlus, repeat: Repeat1, down: ChevronDown,
   prev:SkipBack, next:SkipForward, back:RotateCcw, forward:RotateCw, play:Play, pause:Pause,
-  volume:Volume2, mute:VolumeX, scan:ScanLine, loop:Repeat, phones:Headphones, pin:LocateFixed,
+  volume:Volume2, quiet:Volume1, mute:VolumeX, scan:ScanLine, loop:Repeat, phones:Headphones, pin:LocateFixed,
   plus:Plus, minus:Minus, fade:SlidersHorizontal, disk:HardDrive, undo:Undo2, close:X,
   file:FileMusic, check:Check, now:AudioLines, stop:CircleStop, end:ListEnd,
   history:Clock3,heart:Heart,disc:Disc3,search:Search,library:Library,up:ChevronUp,
@@ -19,6 +19,19 @@ export function icon(name:keyof typeof icons) {
   return createElement(icons[name],{'aria-hidden':'true'})
 }
 export function replaceIcon(el:HTMLElement,name:keyof typeof icons) {
+  if ((el.id==='play' || el.id==='editPlay') && (name==='play'||name==='pause')) {
+    // Keep both glyphs mounted so an interrupted transition reverses smoothly.
+    if (!el.querySelector('.transportGlyph')) {
+      const pair=document.createElement('span')
+      pair.className='transportGlyph'
+      pair.setAttribute('aria-hidden','true')
+      pair.append(icon('play'),icon('pause'))
+      el.querySelector('svg')?.replaceWith(pair)
+    }
+    el.classList.toggle('showPause',name==='pause')
+    if (el.id==='editPlay') el.setAttribute('aria-label',name==='pause'?'暂停':'播放')
+    return
+  }
   el.querySelector('svg')?.replaceWith(icon(name))
 }
 export function mountIcons() {
@@ -42,7 +55,8 @@ export function parseTime(text:string) {
   return Number(m[1] ?? 0)*60+Number(m[2])
 }
 export function fillRange(el:HTMLInputElement) {
-  el.style.setProperty('--level',100*Number(el.value)/Math.max(1,Number(el.max))+'%')
+  const lo=Number(el.min||0), hi=Number(el.max||100)
+  el.style.setProperty('--level',100*(el.valueAsNumber-lo)/Math.max(1,hi-lo)+'%')
 }
 let alertTimer:number
 export function message(text:string) {

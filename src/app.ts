@@ -14,6 +14,7 @@ import { androidMedia } from './android.ts'
 import {lyricsView} from './lyrics.ts'
 import {soundPanel} from './effects.ts'
 import {onHost,sendHost,windows} from './native.ts'
+import {dismissChoices} from './choices.ts'
 
 type PlaybackMode=Mode|'list'|'shuffle'
 let current:Entry|undefined
@@ -246,7 +247,6 @@ function refreshPlayback() {
   if ('mediaSession' in navigator) navigator.mediaSession.playbackState=playing?'playing':'paused'
   if(windows)sendHost('state:'+JSON.stringify({title:current?.name,artist:current?.artist,playing}))
   if (playing && !transport.previewing && current && stats.recording()) queue.rememberPlayed(current)
-  queue.render()
   editor.playback()
   if (!pending) {mobile.sync();queue.snapshot()}
   cancelAnimationFrame(frameRequest)
@@ -270,7 +270,13 @@ function updateVolume() {
   const level=Number(volume.value)
   if (level>0) lastVolume=level
   transport.setVolume(level/100)
-  replaceIcon(button('mute'),level===0?'mute':'volume')
+  const symbol=level===0?'mute':level<40?'quiet':'volume'
+  if (button('mute').dataset.symbol!==symbol) {
+    replaceIcon(button('mute'),symbol)
+    button('mute').dataset.symbol=symbol
+  }
+  byId('volumeHint').textContent=level+'%'
+  volume.setAttribute('aria-valuetext',level+'%')
   button('mute').setAttribute('aria-label',level===0?'取消静音':'静音')
   button('mute').title=level===0?'取消静音':'静音'
   fillRange(volume)
@@ -287,6 +293,7 @@ function expand(show:boolean) {
   else button('expand').focus()
 }
 function goBack() {
+  if(dismissChoices()) return true
   const drawer=byId<HTMLDialogElement>('drawer')
   const panel=[...document.querySelectorAll<HTMLDialogElement>('dialog.toolbox[open]')].at(-1)
   if (panel) panel.close()

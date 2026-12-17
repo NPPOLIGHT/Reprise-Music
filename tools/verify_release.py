@@ -87,7 +87,7 @@ def check(out,initial,previous):
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser()
-    parser.add_argument('folder',nargs='?',default='dist/0.2.1')
+    parser.add_argument('folder',nargs='?',default=("dist/"+json.loads((ROOT/"package.json").read_text("utf-8"))["version"]))
     parser.add_argument('--create',action='store_true',help='Write a new manifest once')
     parser.add_argument('--previous-apk')
     args=parser.parse_args()

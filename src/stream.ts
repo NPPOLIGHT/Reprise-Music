@@ -34,10 +34,16 @@ export class PagedAudio {
     this.limit=Math.max(4,Math.min(10,Math.floor(16*1024**2/(this.block*numberOfChannels*4))))
   }
   static async open(e:Entry,signal:AbortSignal) {
+    signal.throwIfAborted()
+    // The source also reads ahead when the decoder has already received its
+    // page. Stop those workers at cancellation, before a pending read rejects.
+    const abort=()=>input.dispose()
     const input=new Input({formats:[WAVE,FLAC,MP3,MP4,OGG,ADTS],source:new CustomSource({
       getSize:()=>e.file?.size??e.size??0,
+      dispose:()=>signal.removeEventListener('abort',abort),
       read:(from,to)=>readRange(e,from,to,signal),maxCacheSize:4*1024**2,prefetchProfile:'fileSystem'
     })})
+    signal.addEventListener('abort',abort,{once:true})
     try {
       const track=await input.getPrimaryAudioTrack()
       if (!track || !await track.canDecode()) throw new Error('系统不支持这首长音频的分段解码，请尝试 WAV、FLAC 或 MP3。')
@@ -48,6 +54,7 @@ export class PagedAudio {
       signal.throwIfAborted()
       const stream=new PagedAudio(input,new AudioBufferSink(track),first,length,rate,channels)
       await stream.page(0)
+      signal.throwIfAborted()
       return stream
     } catch (err) {
       input.dispose()

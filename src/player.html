@@ -1,11 +1,18 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="prism" data-preparing>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#ffffff">
+  <meta name="theme-color" content="#030305">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src blob: data:; worker-src blob:; connect-src 'self'; base-uri 'none'; form-action 'none'">
   <title>余韵 · Reprise</title>
+  <script>
+    try {
+      const theme=localStorage.getItem('reprise.theme')
+      if(['classic','night','paper','lines','prism'].includes(theme))document.documentElement.dataset.theme=theme
+    } catch {}
+    window.addEventListener('error',()=>document.documentElement.removeAttribute('data-preparing'),{once:true})
+  </script>
   <style>/*STYLE*/</style>
 </head>
 <body>
@@ -43,7 +50,12 @@
       <section class="table" aria-label="歌曲列表">
         <div class="th"><span>#</span><span>音乐标题</span><span class="pcArtist">歌手</span><span class="pcAlbum">专辑</span><span class="pcTime">时长</span></div>
         <ol id="songs"></ol>
-        <div id="empty" hidden><i data-i="disc"></i><p></p><button class="button" id="emptyAdd">添加音乐</button></div>
+        <div id="empty" hidden>
+          <i data-i="disc"></i><p></p>
+          <div class="emptyActions">
+            <button class="button" id="emptyAdd"><i data-i="file"></i>添加音乐</button>
+          </div>
+        </div>
       </section>
     </main>
   </div>
@@ -89,7 +101,7 @@
     <div class="extra">
       <button id="customize" class="button" title="自定义当前歌曲的循环区间"><i data-i="infinity"></i>自定义循环</button>
       <div class="volume"><button class="icon" id="mute" title="静音" aria-label="静音"><i data-i="volume"></i></button>
-        <input class="range" type="range" min="0" max="100" value="75" id="volume" aria-label="音量"></div>
+        <input class="range" type="range" min="0" max="100" value="75" id="volume" aria-label="音量"><output id="volumeHint" for="volume" aria-hidden="true">75%</output></div>
     </div>
   </footer>
 

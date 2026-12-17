@@ -36,7 +36,8 @@ import org.json.JSONObject;
 // to the specific documents chosen by the listener.
 final class PlayerHost extends android.content.ContextWrapper {
     private static final int PICK = 41;
-    private static final int SURFACE = 0xff0b1020;
+    private static final int SURFACE = 0xff030305;
+    private String palette="prism:library";
     private static final String PAGE = "https://appassets.androidplatform.net/reprise.html";
     private WebView web;
     private ValueCallback<Uri[]> pending;
@@ -109,6 +110,14 @@ final class PlayerHost extends android.content.ContextWrapper {
     }
 
     private boolean handle(String text) {
+        if (text.startsWith("window:palette:")) {
+            String next=text.substring("window:palette:".length());
+            if(next.length()<32 && next.matches("(prism|classic|night|lines|paper):(library|detail)")){
+                palette=next;
+                if(activity!=null)activity.palette(palette);
+            }
+            return true;
+        }
         if (text.startsWith("save:") || "folder".equals(text)){prompt(text);return true;}
         if (text.startsWith("catalog:")){
             try {
@@ -178,6 +187,7 @@ final class PlayerHost extends android.content.ContextWrapper {
         context.setBaseContext(owner);
         if (web.getParent()!=null) ((FrameLayout)web.getParent()).removeView(web);
         root.addView(web);
+        owner.palette(palette);
     }
 
     void detach(PlayerActivity owner) {

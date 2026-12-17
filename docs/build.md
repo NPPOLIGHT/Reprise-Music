@@ -1,6 +1,6 @@
 # 从源码构建余韵
 
-当前公开预览版为 0.2.1。只想使用播放器，可以直接从 [GitHub Releases](https://github.com/NPPOLIGHT/Reprise-Music/releases/tag/v0.2.1) 选择 Windows 便携包、Android 安装包或离线 HTML。下面的命令在项目根目录运行。
+当前公开预览版为 0.2.2。只想使用播放器，可以直接从 [GitHub Releases](https://github.com/NPPOLIGHT/Reprise-Music/releases/tag/v0.2.2) 选择 Windows 便携包、Android 安装包或离线 HTML。下面的命令在项目根目录运行。
 
 ## 准备工具
 
@@ -17,7 +17,7 @@ npm.cmd test
 npm.cmd run build
 ```
 
-`npm.cmd run build` 生成 `dist/0.2.1/Reprise.html`。HTML 已包含播放器、分析线程和三首原创试听曲，可以离线运行。源码中的 `assets/` 已提供音频，无须重做编曲。
+`npm.cmd run build` 生成 `dist/0.2.2/Reprise.html`。HTML 已包含播放器、分析线程和三首原创试听曲，可以离线运行。源码中的 `assets/` 已提供音频，无须重做编曲。
 
 ## 打包 Windows、Android 与主题预览
 
@@ -27,15 +27,15 @@ npm.cmd run build
 python -m pip install Pillow
 python -X utf8 tools/windows.py
 python -X utf8 tools/android.py
-python -X utf8 tools/gallery.py dist/0.2.1/Reprise.html dist/0.2.1/余韵主题对比.html
+python -X utf8 tools/gallery.py dist/0.2.2/Reprise.html dist/0.2.2/余韵主题对比.html
 ```
 
 | 本地输出 | 用途 |
 | --- | --- |
-| `dist/0.2.1/Windows/余韵.exe` | 直接运行。请与同目录的 DLL 一起保留 |
-| `dist/0.2.1/Reprise-Windows-x64.zip` | 解压后运行 |
-| `dist/0.2.1/Reprise-Android.apk` | Android 本地测试安装包 |
-| `dist/0.2.1/余韵主题对比.html` | 桌面和手机视图联动。发行附件名为 `Reprise-Themes.html` |
+| `dist/0.2.2/Windows/余韵.exe` | 直接运行。请与同目录的 DLL 一起保留 |
+| `dist/0.2.2/Reprise-Windows-x64.zip` | 解压后运行 |
+| `dist/0.2.2/Reprise-Android.apk` | Android 本地测试安装包 |
+| `dist/0.2.2/余韵主题对比.html` | 桌面和手机视图联动。发行附件名为 `Reprise-Themes.html` |
 
 Android 脚本会在本地生成或复用 `.cache/reprise-debug.keystore`。此密钥用于测试，仓库不含私钥。自行构建的 APK 签名通常与发布包不同，建议在隔离设备上安装。不要把密钥、账号资料、个人音乐库或播放器配置提交到仓库。
 
@@ -48,7 +48,7 @@ python -X utf8 tools/verify_release.py --create
 python -X utf8 tools/verify_release.py
 ```
 
-本地校验表含 Windows 解压目录内的文件。GitHub Releases 的 `SHA256SUMS.txt` 按四个下载附件的名称列出校验值。自行构建的时间戳、签名及工具链可能不同，校验表用于核对同一份下载。
+工具和测试会从 package.json 读取默认版本目录。本地校验表含 Windows 解压目录内的文件。GitHub Releases 的 `SHA256SUMS.txt` 按四个下载附件的名称列出校验值。自行构建的时间戳、签名及工具链可能不同，校验表用于核对同一份下载。
 
 构建脚本会避免覆盖已有分发包。重复构建时可以使用新的输出目录，例如下列命令。
 
@@ -62,10 +62,11 @@ python -X utf8 tools/verify_release.py build/candidate --create
 
 ## 回归测试
 
-浏览器测试需要本机 Microsoft Edge 与 Python Playwright。长录音和标签测试还使用 NumPy、SoundFile。所有测试均可在脚本名之后传入其他播放器 HTML 的相对路径。以下命令默认使用 `dist/0.2.1/Reprise.html`。
+浏览器测试需要本机 Microsoft Edge 与 Python Playwright。长录音和标签测试还使用 NumPy、SoundFile。所有测试均可在脚本名之后传入其他播放器 HTML 的相对路径。以下命令默认使用 `dist/0.2.2/Reprise.html`。
 
 ```powershell
 python -m pip install playwright Pillow numpy soundfile
+python -X utf8 tests/interface.py
 python -X utf8 tests/ribbon.py
 python -X utf8 tests/browser.py --layouts
 python -X utf8 tests/panels.py
@@ -76,4 +77,4 @@ python -X utf8 tests/local_workflows.py
 python -X utf8 tests/large_audio.py
 ```
 
-长音频测试需要约 540 MiB 临时磁盘空间，使用自行合成的输入。`tests/android_probe.py` 用于构建独立的 Android 媒体浏览与小组件测试客户端，具体限制见 [Android 测试记录](verification-0.2.0.md)。可在[本版验证记录](verification-0.2.1.md)查看验证范围和已知限制。
+长音频测试需要约 540 MiB 临时磁盘空间，使用自行合成的输入。`tests/android_probe.py` 用于构建独立的 Android 媒体浏览与小组件测试客户端，具体限制见 [Android 测试记录](verification-0.2.0.md)。可在[本版验证记录](verification-0.2.2.md)查看验证范围和已知限制。

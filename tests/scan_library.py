@@ -1,8 +1,9 @@
 """Verify incremental hashing, an update, a move and a reconnection of synthetic files."""
 from pathlib import Path
+import json
 import sys
 ROOT=Path(__file__).resolve().parents[1]
-PLAYER=ROOT/(sys.argv[1] if len(sys.argv)>1 else 'dist/0.2.1/Reprise.html')
+PLAYER=ROOT/(sys.argv[1] if len(sys.argv)>1 else ("dist/"+json.loads((ROOT/"package.json").read_text("utf-8"))["version"]+"/Reprise.html"))
 import time
 from playwright.sync_api import sync_playwright,expect
 with sync_playwright() as pw:

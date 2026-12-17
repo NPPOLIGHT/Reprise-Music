@@ -10,7 +10,7 @@ import wave
 from playwright.sync_api import sync_playwright,expect
 
 ROOT=Path(__file__).resolve().parents[1]
-player=ROOT/(sys.argv[1] if len(sys.argv)>1 else 'dist/0.2.1/Reprise.html')
+player=ROOT/(sys.argv[1] if len(sys.argv)>1 else ("dist/"+json.loads((ROOT/"package.json").read_text("utf-8"))["version"]+"/Reprise.html"))
 
 def example(name,frequency):
     sr=16000

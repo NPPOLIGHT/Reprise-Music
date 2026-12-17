@@ -29,7 +29,6 @@
 @media(prefers-reduced-motion:no-preference) {
  .reacting .soundRing {display:block;position:absolute;inset:-12%;width:124%;height:124%;z-index:2;}
  .reacting .soundMini {display:block;position:absolute;inset:0;width:100%;height:100%}
- .reacting #library .linesWide,.reacting #detail .linesDisc {visibility:hidden}
  .reacting .sleeve img {transform:scale(calc(1 + var(--kick)*.017))}
  .reacting .vinyl {transform:scale(calc(1 + var(--kick)*.018))}
  .reacting .backdrop {opacity:calc(.75 + var(--energy)*.25)}
@@ -40,15 +39,9 @@
  [data-theme=paper] .reacting .soundRing {left:11%;width:119%;height:119%;top:-9.5%;z-index:0}
  [data-theme=paper] .record:after {z-index:1}
  [data-theme=prism] .reacting .record {filter:drop-shadow(0 0 calc(5px + var(--kick)*26px) #997bff9f)}
- [data-theme=prism] .heard :is(.button,aside nav .active,#prev,#next,#queue,#play,#editPlay,.mode,.themePicker,.quick .icon,.sleepTrigger,.sleeve,.vinyl)::before,
- [data-theme=prism] .heard :is(.button,aside nav .active,#prev,#next,#queue,#play,#editPlay,.mode,.themePicker,.quick .icon,.sleepTrigger,.sleeve,.vinyl)::after {
-    animation:none; --prism-angle:calc(var(--music-angle) + var(--lead,0deg))
- }
  [data-theme=prism] .reacting :is(.button,aside nav .active,#prev,#next,#queue,#play,#editPlay,.mode,.themePicker,.quick .icon,.sleepTrigger,.sleeve,.vinyl)::after {
    opacity:calc(.075 + var(--energy)*.18 + var(--kick)*.18);
  }
- [data-theme=prism] :is(#next,#open,.mode,.vinyl) {--lead:130deg}
- [data-theme=prism] :is(#prev,#queue,#customize,.sleeve) {--lead:237deg}
 }
 @media(prefers-reduced-motion:no-preference) and (min-width:746px) {
  .reacting .soundField {display:block;position:absolute;right:0;top:50%;transform:translateY(-50%);width:41%;height:auto}

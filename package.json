@@ -1,6 +1,6 @@
 {
   "name": "reprise-local-player",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "private": true,
   "license": "MIT",
   "repository": "github:NPPOLIGHT/Reprise-Music",
@@ -13,9 +13,10 @@
     "build": "node tools/build.mjs",
     "test": "node --test tests/*.test.mjs",
     "check": "tsc --noEmit",
-    "test:browser": "python -X utf8 tests/browser.py dist/0.2.1/Reprise.html --layouts"
+    "test:browser": "python -X utf8 tests/browser.py --layouts"
   },
   "dependencies": {
+    "@floating-ui/dom": "1.8.0",
     "@noble/hashes": "2.5.0",
     "idb": "8.0.4",
     "lrc-kit": "1.2.1",
@@ -26,8 +27,8 @@
     "sortablejs": "1.15.7"
   },
   "devDependencies": {
+    "@types/sortablejs": "1.15.9",
     "esbuild": "0.28.2",
-    "typescript": "5.9.3",
-    "@types/sortablejs": "1.15.9"
+    "typescript": "5.9.3"
   }
 }

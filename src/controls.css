@@ -1,0 +1,267 @@
+/* Shared empty state. Only the large disc gets the illustration dimensions. */
+#empty {padding:30px 0 36px;color:var(--tone)}
+#empty>svg {width:44px;height:44px;opacity:.78;stroke-width:1.35}
+#empty p {font-size:14px;color:var(--tone);margin:12px 0 21px}
+#empty .emptyActions {display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:12px}
+#empty .emptyActions .button {
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  margin:0;height:42px;min-height:42px;min-width:142px;padding:0 16px;line-height:1.2;
+  vertical-align:middle;font-size:14px;
+}
+#empty .emptyActions .button svg {display:block;width:18px;height:18px;flex:none;stroke-width:1.8}
+#empty .emptyActions:has(#emptyAdd[hidden]) {display:none}
+[data-theme=classic] #empty .button {border-color:#e336494f;background:#fff8f8;color:#cf263b}
+[data-theme=classic] #empty .button:hover {background:#ffecee}
+[data-theme=night] #empty .button {border-color:#7de1cd4d;background:#81ebce0c;color:#c6f6ec}
+[data-theme=night] #empty .button:hover {background:#81ebce1c}
+[data-theme=paper] #empty .button {background:#fbf6ee;color:#70432e}
+[data-theme=paper] #empty .button:hover {background:#e9dec8}
+[data-theme=lines] #empty .button {border:1px solid var(--ink);border-radius:0}
+[data-theme=lines] #empty .button:hover {color:var(--bg);background:var(--ink)}
+[data-theme=prism] #emptyAdd {--sky-offset:91px}
+[data-theme=prism] #addFolder {--sky-offset:27px}
+[data-theme=prism] #emptyAdd::before {animation-delay:-13.3s}
+[data-theme=prism] #addFolder::before {animation-delay:-28.1s}
+.brand b {white-space:nowrap}
+@media(min-width:746px) and (max-width:1270px){
+  [data-theme=lines] aside .brand small {display:none}
+}
+@media(min-width:746px) and (max-height:660px){
+  [data-theme=night] aside nav {margin-top:2vh}
+  [data-theme=night] aside nav button {height:clamp(50px,11vh,72px)}
+}
+html[data-theme=lines] #navLists:not(.active) {border:0}
+html[data-theme=lines] #navLists.active {border:0;border-left:2px solid var(--ink)}
+:is(aside,main,.table,dialog,#tracks) {scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--tone) 38%,transparent) transparent}
+html[data-preparing] body {visibility:hidden}
+html[data-preparing]::before {
+  position:fixed;inset:0;display:grid;place-items:center;color:var(--red);
+  content:'∞';font:500 68px 'Segoe UI Symbol',sans-serif;transform:rotate(-12deg)
+}
+@media(max-width:400px){
+  #empty .emptyActions {flex-wrap:nowrap;gap:8px}
+  #empty .emptyActions .button {min-width:0;padding:0 8px;gap:6px;height:44px;flex:0 1 145px;font-size:13px}
+  #empty .emptyActions .button svg {width:17px;height:17px}
+}
+
+/* Each volume control retains the browser's full touch and keyboard target. */
+#dock .volume {position:relative;gap:4px}
+#volumeHint {
+  position:absolute;bottom:calc(100% + 7px);right:0;
+  font:600 12px var(--body);font-variant-numeric:tabular-nums;
+  padding:6px 10px;min-width:51px;text-align:center;white-space:nowrap;
+  border:1px solid var(--line);border-radius:10px;pointer-events:none;
+  box-shadow:0 6px 18px #10121d21;background:var(--panel);color:var(--ink);
+  opacity:0;transform:translateY(4px);transition:opacity .15s,transform .15s;
+}
+#dock .volume:is(:hover,:focus-within) #volumeHint {opacity:1;transform:translateY(0)}
+[data-theme=lines] #volumeHint {border-radius:0}
+[data-theme=paper] #volumeHint {border-radius:4px}
+#effects #loudness {color:var(--red);font-variant-numeric:tabular-nums;font-weight:600}
+#effects .eqFields {gap:6px}
+#effects .eqFields input {width:100%;height:25px;margin:0;min-height:25px;padding:0}
+#effects .eqFields label {grid-template-columns:76px minmax(0,1fr) 29px}
+#effects .eqFields output {font-size:13px}
+html body :is(#volume,#level,#effects .eqFields input){
+  appearance:none;min-width:0;margin:0;padding:0;border:none;background:none;
+  --track-height:5px;--thumb-size:13px;--thumb-width:var(--thumb-size);--corner:99px;
+  --fill:var(--red);--rest:var(--rail,#d5d9e1);--thumb-color:var(--red);
+  --thumb-rim:2px solid var(--panel);--thumb-shadow:0 1px 4px #10193542;
+  --track-paint:linear-gradient(90deg,var(--fill) var(--level),var(--rest) var(--level));
+  --outline:none;--thumb-radius:50%;
+}
+html body #dock #volume {height:27px}
+html body #effects #level {height:32px;--track-height:7px;--thumb-size:17px}
+html[data-theme=night] body :is(#dock #volume,#effects #level){
+  --track-paint:linear-gradient(90deg,#478cb2,#77ebd6 var(--level),#344a57 var(--level));
+  --thumb-color:#a5fff0;--thumb-rim:2px solid #275052;
+  --thumb-shadow:0 0 9px #53ebcc61;--outline:inset 0 0 0 1px #88ffea1a;
+}
+html[data-theme=paper] body :is(#dock #volume,#effects #level){
+  --fill:#f7a169;--rest:#faf2de44;--track-height:8px;--thumb-size:17px;--thumb-width:5px;
+  --thumb-radius:2px;--corner:1px;--thumb-color:#fff4d8;--thumb-rim:1px solid #704a31aa;
+  --track-paint:repeating-linear-gradient(90deg,transparent 0 4px,var(--divider,#243831) 4px 6px),
+    linear-gradient(90deg,var(--fill) var(--level),var(--rest) var(--level));
+}
+html[data-theme=paper] body :is(.expanded #dock #volume,#effects #level) {
+  --divider:#f8f3e7;--thumb-color:#9f421d;--fill:#bd562a;--rest:#7c64474a;
+}
+html[data-theme=lines] body :is(#dock #volume,#effects #level,#effects .eqFields input) {
+  --track-height:2px;--thumb-rim:1.65px solid var(--ink);--thumb-shadow:none;
+  --thumb-color:var(--bg);--corner:0;--thumb-size:13px;--thumb-width:13px;
+}
+html[data-theme=prism] body :is(#dock #volume,#effects #level) {
+  --track-height:8px;--thumb-size:15px;--thumb-color:#fcfcff;
+  --thumb-shadow:0 1px 4px #0009;--thumb-rim:1px solid #e6dbff;
+  --track-paint:linear-gradient(90deg,transparent var(--level),#0c0c18c9 var(--level)),
+    var(--near-stars,none) calc(144px * var(--ribbon-phase)) calc(36px * var(--ribbon-phase))/144px 36px repeat,
+    var(--far-stars,none) calc(-192px * var(--ribbon-phase)) center/192px 48px repeat,
+    linear-gradient(90deg,#27e6dd,#5475ff,#a050e2,#e2569b,#ffb466,#27e6dd) calc(122px * var(--ribbon-phase)) center/122px 100% repeat-x;
+  --outline:inset 0 0 0 1px #f1ebff24;
+}
+html[data-theme=prism] body #effects #level {--track-height:12px;--thumb-size:20px}
+html body #effects .eqFields input[id^=eq] {
+  --track-height:4px;--thumb-size:12px;--thumb-width:12px;
+  --track-paint:linear-gradient(90deg,transparent calc(50% - 1px),var(--tone) calc(50% - 1px) calc(50% + 1px),transparent calc(50% + 1px)),
+    linear-gradient(90deg,var(--rest) min(50%,var(--level)),var(--red) min(50%,var(--level)) max(50%,var(--level)),var(--rest) max(50%,var(--level)));
+}
+html body :is(#dock #volume,#effects #level,#effects .eqFields input)::-webkit-slider-runnable-track{
+  height:var(--track-height);border-radius:var(--corner);background:var(--track-paint);box-shadow:var(--outline)
+}
+html body :is(#dock #volume,#effects #level,#effects .eqFields input)::-webkit-slider-thumb{
+  appearance:none;box-sizing:border-box;width:var(--thumb-width);height:var(--thumb-size);
+  margin-top:calc((var(--track-height) - var(--thumb-size)) / 2);
+  background:var(--thumb-color);border:var(--thumb-rim);box-shadow:var(--thumb-shadow);
+  border-radius:var(--thumb-radius);transition:transform .15s;
+}
+html body :is(#dock #volume,#effects #level,#effects .eqFields input)::-moz-range-track{
+  height:var(--track-height);border-radius:var(--corner);background:var(--track-paint);box-shadow:var(--outline)
+}
+html body :is(#dock #volume,#effects #level,#effects .eqFields input)::-moz-range-thumb{
+  box-sizing:border-box;width:var(--thumb-width);height:var(--thumb-size);
+  background:var(--thumb-color);border:var(--thumb-rim);box-shadow:var(--thumb-shadow);border-radius:var(--thumb-radius);
+}
+html body :is(#dock #volume,#effects #level,#effects .eqFields input):is(:hover,:active)::-webkit-slider-thumb {transform:scale(1.12)}
+@media (max-width:745px),(pointer:coarse) {
+  html body #effects #level {height:40px;--thumb-size:20px}
+  html[data-theme=paper] body #effects #level {--thumb-width:7px}
+  #effects .eqFields input {height:32px}
+}
+@media not (forced-colors:active) {
+  .toolbox .check {cursor:pointer;min-height:28px}
+  .toolbox .check input[type=checkbox] {
+    flex:none;appearance:none;width:32px;height:19px;border:1px solid var(--line);
+    border-radius:20px;background:color-mix(in srgb,var(--tone) 26%,transparent);
+    margin:0;display:inline-grid;align-items:center;transition:background .2s;
+  }
+  .toolbox .check input[type=checkbox]:before {
+    content:'';width:13px;height:13px;border-radius:50%;background:var(--panel);
+    margin-left:2px;box-shadow:0 1px 3px #0003;transition:transform .2s cubic-bezier(.22,.65,.38,1)
+  }
+  .toolbox .check input[type=checkbox]:checked {background:var(--red);border-color:transparent}
+  .toolbox .check input[type=checkbox]:checked:before {transform:translateX(13px)}
+  html[data-theme=lines] .toolbox .check input[type=checkbox],
+  html[data-theme=lines] .toolbox .check input[type=checkbox]:before {border-radius:0}
+  html[data-theme=paper] .toolbox .check input[type=checkbox],
+  html[data-theme=paper] .toolbox .check input[type=checkbox]:before {border-radius:4px}
+  html:is([data-theme=night],[data-theme=prism]) .toolbox .check input[type=checkbox]:before {background:#f4f6fd}
+  html:is([data-theme=night],[data-theme=prism]) .toolbox .check input[type=checkbox]:checked:before {background:#172336}
+  .toolbox .check:has(input:disabled) {opacity:.52;cursor:default}
+}
+html[data-theme=lines] :is(.toolbox,#custom) :is(input:not([type=range]),.stepper,.recipe select,.timerSwitch,.timerSwitch button,.button) {border-radius:0}
+html[data-theme=paper] :is(.toolbox,#custom) :is(input:not([type=range]),.stepper,.button) {border-radius:5px}
+html body :is(input[type=number],input[type=time],input[type=date]) {font-variant-numeric:tabular-nums}
+html body .toolbox :is([type=time],[type=date]) {min-width:0}
+html body :is(.toolbox,.recipe) input[type=number] {-moz-appearance:textfield}
+html body :is(.toolbox,.recipe) input[type=number]::-webkit-inner-spin-button {appearance:none}
+html[data-theme=prism] #libraryTools .actionsGrid .button:not(:hover)::before {opacity:.65}
+html[data-theme=prism] #libraryTools .actionsGrid .button {--prism-edge:calc(var(--edge-width,3px)*.56)}
+
+.formatTag {
+  display:inline-block;vertical-align:middle;margin:0 7px 2px 0;
+  border:1px solid currentColor;border-radius:4px;color:var(--tone);
+  padding:1px 4px;font:600 10px/1.3 var(--body);letter-spacing:.04em;
+}
+.external .trackData,.external .songText {opacity:.78}
+html[data-theme=lines] .tabs #mobileLists {border:0;border-radius:0}
+@media(max-width:700px){
+  #custom .recipe {display:grid;grid-template-columns:minmax(0,1fr) minmax(74px,25%) 30px 30px;
+    gap:8px 5px;margin:10px 0}
+  #custom .recipe label:first-child {width:100%;min-width:0;gap:4px}
+  #custom .recipe select {max-width:100%;font-size:12px;padding-left:6px;padding-right:22px;background-position:calc(100% - 5px) center}
+  #custom .recipe #presetName {width:100%}
+  #custom .recipe .repetitions {grid-column:1;justify-self:start}
+  #custom .recipe #returnHelp {grid-column:2/-1;justify-self:end}
+  #custom .recipe :is(#duplicate,#dropPreset) {width:30px;height:33px}
+  #custom .recipe .repetitions input {width:50px}
+}
+@media(max-width:359px) {
+  #custom .recipe {grid-template-columns:minmax(0,1fr) 64px 28px 28px}
+  #custom .recipe label:first-child {font-size:11px}
+  #custom .recipe #presetName {font-size:11px;padding:2px}
+}
+
+/* Keep quiet surfaces, notifications and the drop target in the current palette. */
+#drop {color:var(--red);background:color-mix(in srgb,var(--panel) 94%,transparent)}
+#message,#loading,#libraryState {
+  background:var(--panel);color:var(--ink);border:1px solid var(--line);
+  box-shadow:0 8px 30px #10121d20;pointer-events:none;
+}
+html[data-theme=prism] :is(#message,#loading,#libraryState) {background:#12131af5;border-color:#93d9fa3b}
+html[data-theme=night] :is(#message,#loading,#libraryState) {background:#142735f5}
+html[data-theme=lines] :is(#message,#loading,#libraryState,#drop) {border-color:var(--ink);border-radius:0}
+html[data-theme=paper] :is(#message,#loading,#libraryState,#drop) {border-radius:5px}
+html[data-theme=lines] #mobileLists:is(.button,button) {border:none}
+#library .table:has(#empty:not([hidden])) .th {display:none}
+#library .table:has(#empty:not([hidden])) #empty {padding-block:clamp(24px,5vh,55px)}
+@media(max-width:700px){
+  #custom .recipe label:first-child {display:grid;grid-template-columns:auto minmax(0,1fr)}
+  #custom .recipe #preset {width:100%;min-width:0;padding-left:5px;padding-right:19px}
+  #custom .recipe #presetName {min-width:0}
+  #custom .recipe #returnHelp {text-align:right;white-space:normal}
+  #custom {scroll-padding-block:40px 88px}
+}
+@media(max-height:680px) and (max-width:700px) {
+  #custom {padding:8px 15px 14px}
+  #custom .editing {margin:3px 0 5px;gap:9px}
+  #custom .editing img {width:35px;height:35px}
+  #custom .editing #editPlay {width:33px;height:33px}
+  #custom #scrub {height:45px;margin-top:27px}
+  #custom .recipe {margin:5px 0;padding-block:6px;row-gap:5px}
+  #custom .clock {margin-top:4px}
+  #custom .editor {margin-top:6px;padding-top:7px}
+  #custom .editInfo p {margin-top:3px;font-size:12px}
+  #custom .editTop {gap:7px}
+  #custom .fields {margin-top:8px;row-gap:5px}
+  #custom .label {margin-bottom:3px}
+  #custom .stepper {height:40px}
+  #custom .actions {margin-top:7px}
+  #custom .bottom {bottom:-14px;margin:6px 0 -10px;padding:7px 0}
+  #custom .fade {display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px}
+  #custom .fade .label {display:contents}
+  #custom .fade label {white-space:nowrap;font-size:12px;gap:4px}
+  #custom .fade .fadeTrack {min-width:0}
+  #custom #fadeText {order:4;font-size:12px;white-space:nowrap}
+  #custom #fade {margin:0}
+}
+@media(max-height:609px) and (max-width:700px) {
+  #custom .bottom {position:static}
+  #custom .dialogTitle {min-height:32px}
+  #custom .editing {margin:2px 0}
+  #custom .editing #editArtist {margin-top:0;font-size:11px}
+  #custom .recipe {row-gap:4px}
+  #custom .label {min-height:24px}
+}
+@media(orientation:landscape) and (max-height:530px) {
+  #library main {padding-bottom:12px}
+  html #library .toolbar {height:52px}
+  html:not([data-theme=paper]) #library .brand {height:52px;margin-top:0}
+  html[data-theme=night] #library main {grid-template-rows:52px minmax(0,1fr);row-gap:8px}
+  #library .collection {padding:4px 0 12px;gap:20px}
+  #library .collection .sleeve {width:clamp(68px,22vh,106px)}
+  #library .collection .about h1 {font-size:21px}
+  #library .collection .about p {font-size:12px;margin:3px 0 8px}
+  #library .collection #playAll {min-height:34px}
+  #library .table:has(#empty:not([hidden])) #empty {padding:9px 0 12px}
+  #empty>svg {display:none}
+  #empty p {margin:2px 0 12px;font-size:13px}
+  #empty .emptyActions .button {min-width:128px;height:38px;min-height:38px}
+  .toolbox[open] {max-height:95dvh}
+  #looks[open] {inset:6px 2vw auto auto;width:min(420px,96vw);border-radius:14px;max-height:calc(100dvh - 12px)}
+  #looks .panelBody {gap:7px}
+  html #choicePopup [role=option],html #choicePopup.playModes [role=option] {min-height:39px;padding-block:6px}
+  #choicePopup .choicesTitle {padding-block:3px}
+}
+@media(min-width:746px) and (max-height:530px) {
+  #library aside nav small {display:none}
+  html:not([data-theme=paper]) #library aside nav button {margin:2px 0;font-size:13px;height:39px}
+  html[data-theme=night] #library aside nav button {height:44px;gap:2px;font-size:12px}
+  html[data-theme=night] #library aside nav button svg {width:16px;height:16px}
+  html[data-theme=night] #library .collection {gap:9px}
+  html[data-theme=night] #library .brand small {display:none}
+  html[data-theme=night] .table .emptyActions {flex-direction:column;gap:7px}
+  html[data-theme=paper] #library aside {height:49px}
+  html[data-theme=paper] #library main {padding-top:8px;row-gap:8px}
+  html[data-theme=paper] #library .table {padding-top:4px}
+  #library .collection canvas.soundField {max-height:90px}
+}

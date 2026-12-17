@@ -1,7 +1,7 @@
 import { button, byId, icon, input, message, time } from './ui.ts'
 import { jacket } from './art.ts'
 import Sortable from 'sortablejs'
-import {Catalog,ref,registered,portableEntries} from './catalog.ts'
+import {Catalog,externalOnly,playable,ref,registered,portableEntries} from './catalog.ts'
 import {Playlists} from './playlists.ts'
 import {PlayOrder,move} from './order.ts'
 import {libraryTools} from './library-menu.ts'
@@ -60,7 +60,7 @@ export function makeQueue(
   },()=>[...liked],()=>show('playlist'))
   function publishCatalog() {
     if(!android)return
-    const songs=all.filter(e=>!e.missing).map(e=>({
+    const songs=all.filter(playable).map(e=>({
       id:ref(e),title:e.name.slice(0,120),artist:e.artist?.slice(0,100)??'未知歌手',
       group:e.demo?'demo':'local',liked:liked.has(ref(e))
     }))
@@ -79,7 +79,7 @@ export function makeQueue(
   function resolve(ids:string[]) {
     return ids.map(k=>lookup.get(k)).filter((e):e is Entry=>!!e)
   }
-  const available=()=>new Set(all.filter(t=>!t.missing).map(ref))
+  const available=()=>new Set(all.filter(playable).map(ref))
   function state() {
     try {
       const saved=JSON.parse(localStorage.getItem('reprise.session')??'{}')
@@ -138,16 +138,20 @@ export function makeQueue(
   }
   function choose(entry:Entry,collection?:Entry[]) {
     if (entry.missing) {message('歌曲暂时离线，连接原目录后刷新曲库。');return}
+    if(externalOnly(entry)){
+      message('NCM 是网易云专属格式，已保留在歌单。请用网易云音乐播放。')
+      return
+    }
     if (drawer.open) drawer.close()
     const previous=order.snapshot(),last=current()
     if (last && ref(last)!==ref(entry))order.remember(ref(last))
-    if(collection)order.set(collection.map(ref))
+    if(collection)order.set(collection.filter(e=>!externalOnly(e)).map(ref))
     else {order.pending=[];order.future=[]}
     void navigate(entry,true,previous)
   }
   function nextUp(items:Entry[]) {
     const playing=current()
-    const next=items.filter(t=>!t.missing&&(!playing||ref(t)!==ref(playing))).map(ref)
+    const next=items.filter(t=>playable(t)&&(!playing||ref(t)!==ref(playing))).map(ref)
     if(!next.length) {message('请选择其他可用歌曲。');return}
     order.putNext(playing?ref(playing):'',next)
     snapshot();render()
@@ -162,8 +166,8 @@ export function makeQueue(
       order.ids=order.ids.filter(id=>id!==ref(entry))
     }
     remap()
-    if(!order.ids.length) order.set((catalog.all.some(e=>!e.missing)?catalog.all:demos).map(ref))
-    if(active&&files.some(e=>ref(e)===ref(active)))void load(resolve(order.ids).find(e=>!e.missing)??demos[0],false)
+    if(!order.ids.length) order.set((catalog.all.some(playable)?catalog.all:demos).filter(e=>!externalOnly(e)).map(ref))
+    if(active&&files.some(e=>ref(e)===ref(active)))void load(resolve(order.ids).find(playable)??demos[0],false)
     render();message('已移出本地音乐，原文件和循环方案已保留。')
   }
   function options(entry:Entry,compact:boolean) {
@@ -200,15 +204,27 @@ export function makeQueue(
     const ordered=compact || (view==='playlist'&&!search.value&&!selecting)
     const orderCell=document.createElement('span')
     orderCell.className='order'
-    if (active && isPlaying()) orderCell.append(icon('now'))
-    else orderCell.textContent=String(index+1).padStart(2,'0')
+    const number=String(index+1).padStart(2,'0')
+    if (active) {
+      const n=document.createElement('span')
+      n.textContent=number
+      orderCell.append(n,icon('now'))
+    } else orderCell.textContent=number
     const pick=document.createElement('button')
     pick.className=compact?'item':'songButton'
     pick.title=entry.filename??entry.name
     const info=document.createElement('span')
     info.className=compact?'songText':'trackData'
     const song=document.createElement('span')
-    song.textContent=(entry.missing?'[离线] ':'')+entry.name
+    if(externalOnly(entry)){
+      row.classList.add('external')
+      const badge=document.createElement('em')
+      badge.className='formatTag'
+      badge.textContent='NCM'
+      badge.title='需在网易云音乐中播放'
+      song.append(badge)
+    }
+    song.append((entry.missing?'[离线] ':'')+entry.name)
     const subtitle=document.createElement('small')
     subtitle.textContent=entry.artist||'未知歌手'
     info.append(song,subtitle)
@@ -285,12 +301,13 @@ export function makeQueue(
     byId('heading').textContent=(view==='playlist'?manager.shown?.name:names[view])||'我的歌单'
     const total=rows.every(e=>e.seconds)?rows.reduce((s,e)=>s+e.seconds!,0):0
     const offline=rows.filter(e=>e.missing).length
+    const external=rows.filter(e=>!e.missing&&externalOnly(e)).length
     byId('summary').textContent=rows.length+' 首歌曲'+(total?'　·　'+time(total):'')+
-      (offline?' · '+offline+' 首离线':'')
+      (offline?' · '+offline+' 首离线':'')+(external?' · '+external+' 首 NCM':'')
     const img=byId<HTMLImageElement>('collectionCover')
     img.src=cover(rows[0]??demos[0]) ?? cover(demos[0])!
     img.dataset.cover=rows[0]?.id??'tide'
-    button('playAll').disabled=!rows.some(e=>!e.missing)
+    button('playAll').disabled=!rows.some(playable)
     byId('songs').replaceChildren(...rows.map((entry,i)=>line(entry,i,rows)))
     byId('songs').classList.toggle('selecting',selecting)
     const empty=byId('empty')
@@ -331,14 +348,14 @@ export function makeQueue(
       remap()
       if(kind==='native'||kind==='folder')message(catalog.status)
       const keep=current()&&lookup.get(ref(current()!))
-      if(keep&&!keep.missing) {
+      if(keep&&playable(keep)) {
         const prior=current()!
         Object.assign(prior,keep)
         window.dispatchEvent(new Event('reprise-reconnect'))
       }
       show('local')
       const returned=waitingFor?lookup.get(waitingFor):undefined
-      if (returned && !returned.missing && !isPlaying()) {
+      if (returned && playable(returned) && !isPlaying()) {
         const saved=state(),ticket=++loadTicket
         if (await load(returned,false) && ticket===loadTicket) {
           order.restore(saved)
@@ -349,10 +366,10 @@ export function makeQueue(
         }
       } else if (!refresh && result.selected.length) {
         const previous=order.snapshot()
-        order.set(catalog.all.map(ref))
+        order.set(catalog.all.filter(e=>!externalOnly(e)).map(ref))
         await navigate(result.selected[0],isPlaying(),previous)
       } else if (refresh && !current() && result.selected.length) {
-        order.set(catalog.all.map(ref))
+        order.set(catalog.all.filter(e=>!externalOnly(e)).map(ref))
         await navigate(result.selected[0],false,order.snapshot())
       }
     } catch(err) {message((err as Error).message)}
@@ -364,8 +381,12 @@ export function makeQueue(
   function rememberPlayed(e:Entry) {
     waitingFor=undefined
     const key=ref(e)
-    recent=[key,...recent.filter(id=>id!==key)].slice(0,100)
-    save('recent',recent);snapshot()
+    if(recent[0]!==key){
+      recent=[key,...recent.filter(id=>id!==key)].slice(0,100)
+      save('recent',recent)
+      if(view==='recent')render()
+    }
+    snapshot()
   }
   function updated(entry:Entry,picture:string) {
     for(const id of images.keys()) if (!demos.some(d=>d.id===id)) images.delete(id)
@@ -390,7 +411,7 @@ export function makeQueue(
     if(cmd==='folderReady')void add([],'native',true)
     if(cmd.startsWith('car:')) {
       const song=lookup.get(cmd.slice(4))
-      if(song) choose(song,all.filter(e=>!!e.demo===!!song.demo&&!e.missing))
+      if(song) choose(song,all.filter(e=>!!e.demo===!!song.demo&&playable(e)))
     }
   })
   libraryTools({addFiles:browse,folder:chooseFolder,refresh:()=>hosted?add([],'native',true):chooseFolder(),
@@ -421,7 +442,7 @@ export function makeQueue(
     if (e.target===drawer && (e.clientX<rect.left || e.clientY<rect.top)) drawer.close()
   }
   button('playAll').onclick=()=>{
-    const rows=entries().filter(e=>!e.missing)
+    const rows=entries().filter(playable)
     if(rows.length) { enableList();choose(rows[0],rows) }
   }
   const drop=byId('drop')
@@ -445,8 +466,8 @@ export function makeQueue(
     order.restore(last)
     const resume=lookup.get(last.song)
     if (resume?.missing) waitingFor=ref(resume)
-    const initial=resume && !resume.missing ? resume : catalog.all.find(e=>!e.missing)??demos[0]
-    if(!order.ids.includes(ref(initial)))order.set((initial.demo?demos:catalog.all).map(ref))
+    const initial=resume && playable(resume) ? resume : catalog.all.find(playable)??demos[0]
+    if(!order.ids.includes(ref(initial)))order.set((initial.demo?demos:catalog.all).filter(e=>!externalOnly(e)).map(ref))
     show(!waitingFor && initial.demo?'demo':'local')
     const ticket=loadTicket
     if(await load(initial,false)) {
@@ -461,5 +482,5 @@ export function makeQueue(
   setInterval(()=>{if(started && isPlaying())snapshot()},5000)
   document.addEventListener('visibilitychange',()=>{if(started)snapshot()})
   window.addEventListener('pagehide',()=>{if(started)snapshot()})
-  return {step,start,rememberPlayed,updated,cover,render,snapshot}
+  return {step,start,rememberPlayed,updated,cover,snapshot}
 }

@@ -1,5 +1,6 @@
 """Build the portable Windows x64 edition with the system .NET Framework C# compiler."""
 from pathlib import Path
+import json
 from zipfile import ZipFile, ZIP_DEFLATED
 import hashlib
 import io
@@ -95,4 +96,4 @@ def build(out):
 
 
 if __name__ == "__main__":
-    build(sys.argv[1] if len(sys.argv)>1 else "dist/0.2.1")
+    build(sys.argv[1] if len(sys.argv)>1 else ("dist/"+json.loads((ROOT/"package.json").read_text("utf-8"))["version"]))

@@ -2,6 +2,7 @@
 import argparse
 import io
 from pathlib import Path
+import json
 import struct
 import subprocess
 import wave
@@ -216,7 +217,7 @@ def run(player,full):
 
 if __name__=="__main__":
     parser=argparse.ArgumentParser()
-    parser.add_argument("player",nargs="?",default="dist/0.2.1/Reprise.html")
+    parser.add_argument("player",nargs="?",default=("dist/"+json.loads((ROOT/"package.json").read_text("utf-8"))["version"]+"/Reprise.html"))
     parser.add_argument("--layouts",action="store_true")
     args=parser.parse_args()
     run((ROOT/args.player).resolve(),args.layouts)

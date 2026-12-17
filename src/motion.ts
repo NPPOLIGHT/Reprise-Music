@@ -1,3 +1,5 @@
+import {MotionEnvelope} from './easing.ts'
+import {rimSpeed} from './rim-speed.ts'
 import { Glints } from './sparkle.ts'
 
 // One analyser samples the playback bus only. No microphone, no file
@@ -83,55 +85,57 @@ export function connectMotion(node:AudioNode) {
   const root=document.documentElement
   const body=document.body
   const reduced=matchMedia('(prefers-reduced-motion: reduce)')
-  let active=false, last=0, ticket=0, starOrigin=0, angleOrigin=0
-  function draw(raw:Energy) {
+  const ease=new MotionEnvelope(),pace=rimSpeed()
+  const idle=blank()
+  let active=false,last=0,ticket=0,mirrored=false
+  let lastSignal=idle
+  function allowed(){
+    return !document.hidden && root.dataset.power!=='low' &&
+      root.dataset.motion!=='0' && !reduced.matches
+  }
+  function draw(raw:Energy,playing:boolean,dt:number) {
     const amount=Number(root.dataset.motion??'100')/100
-    const live=raw.alive && amount>0 && root.dataset.power!=='low'
-    const e:Energy=amount===1 && live ? raw : {...raw,alive:live,loud:raw.loud*amount,
-      bass:raw.bass*amount,middle:raw.middle*amount,hit:raw.hit*amount,treble:raw.treble*amount}
+    const mix=ease.advance(playing,dt,raw.loud*amount,raw.hit*amount,raw.treble*amount)
+    const live=mix>0
+    const e:Energy={...raw,alive:live,loud:raw.loud*amount*mix,
+      bass:raw.bass*amount*mix,middle:raw.middle*amount*mix,
+      hit:raw.hit*amount*mix,treble:raw.treble*amount*mix}
     const theme=root.dataset.theme
     const tech=theme==='prism', thin=theme==='lines', dark=theme==='night', paper=theme==='paper'
     const accent=tech?'#88dfff':thin?'#171a19':dark?'#6fe5c8':paper?'#98442b':'#e14259'
     const detail=body.classList.contains('expanded')
     const v=body.style
-    glints.update(tech && e.alive && !reduced.matches,e.loud,e.treble)
-    body.classList.toggle('reacting',e.alive)
-    if (!e.alive) {
-      v.setProperty('--energy','0');v.setProperty('--kick','0')
-      return
-    }
+    glints.update(tech && allowed(),playing?e.loud:0,e.treble)
+    body.classList.toggle('reacting',live)
+    if(tech && live)body.classList.add('heard')
+    if(tech)pace(ease.speed)
     v.setProperty('--energy',e.loud.toFixed(3))
     v.setProperty('--kick',(e.bass*.42+e.hit*.58).toFixed(3))
-    if (tech) {
-      if (!reduced.matches) {
-        if(!body.classList.contains('heard')) {
-          // Continue from the idle sky instead of jumping to a new pattern.
-          const rim=getComputedStyle(document.getElementById('play')!,'::before')
-          angleOrigin=(parseFloat(rim.getPropertyValue('--prism-angle'))||0)-e.angle
-          starOrigin=(parseFloat(rim.getPropertyValue('--ribbon-phase'))||0)-e.phase*.018
-        }
-        v.setProperty('--music-angle',(angleOrigin+e.angle).toFixed(1)+'deg')
-        v.setProperty('--ribbon-phase',((starOrigin+e.phase*.018)%1).toFixed(5))
-      }
-      body.classList.add('heard')
-    }
-    if (reduced.matches) return
+    v.setProperty('--response',mix.toFixed(4))
+    document.getElementById('discArt')!.style.setProperty('--turn',ease.rotation.toFixed(2)+'deg')
+    if (!live && !thin && !tech)return
 
-    if (!detail && !paper && !dark && window.innerWidth>745) {
+    if ((!detail || !live) && !paper && !dark && (window.innerWidth>745 || thin)) {
       wide.clearRect(0,0,940,296)
       if (thin||tech) {
-        for (let i=0;i<20;i++) {
+        // One continuous family of curves. At rest, use the same harmonics
+        // as the cover illustration. Bend the curves into the live spectrum
+        // without removing a layer or jumping to a different phase.
+        for (let i=0;i<23;i++) {
           wide.beginPath()
-          wide.strokeStyle=thin?'#141717ae':'hsla('+((e.angle+i*4+166)%360)+',95%,76%,.72)'
-          wide.lineWidth=thin?1.25:1.8
+          wide.strokeStyle=thin?'#141717bd':
+            'hsla('+((e.angle+i*4+166)%360)+','+(6+89*mix)+'%,'+(81-5*mix)+'%,.68)'
+          wide.lineWidth=thin?1.15:1.55+.25*mix
           for (let j=0;j<=188;j++) {
             const x=j/188
             const energy=e.bands[Math.min(47,Math.floor(x*48))]
             const shift=TAU*x
-            const amp=Math.sin(Math.PI*x)**1.68
-            const wave=Math.sin(shift*1.9+i*.13-e.phase*.64)*(5+e.bass*65+e.hit*30)+
-              Math.cos(shift*3.35-i*.046+e.phase*.7)*(e.middle*33+5)+Math.cos(shift*7+e.phase)*energy*e.treble*14
-            wide.lineTo(j*5,148+amp*wave)
+            const resting=(Math.sin(shift*1.9+i*.128)*55+Math.cos(shift*3.4-i*.036)*20)*(thin?1.35:1.73)
+            const moving=Math.sin(shift*1.9+i*.13-e.phase*.64)*(12+raw.bass*65*amount+raw.hit*30*amount)+
+              Math.cos(shift*3.35-i*.046+e.phase*.7)*(raw.middle*33*amount+6)+
+              Math.cos(shift*7+e.phase)*energy*raw.treble*14*amount
+            const wave=resting+(moving-resting)*mix
+            wide.lineTo(j*5,148+Math.sin(Math.PI*x)**1.7*wave)
           }
           wide.stroke()
         }
@@ -159,6 +163,7 @@ export function connectMotion(node:AudioNode) {
       }
       wide.stroke()
     }
+    if (!live)return
     if (detail) {
       ring.clearRect(0,0,800,800)
       if (thin) {
@@ -208,31 +213,60 @@ export function connectMotion(node:AudioNode) {
       }
     }
   }
-  function send(e:Energy) {
-    draw(e)
-    if (window.parent!==window) window.dispatchEvent(new CustomEvent('reprise-meter',{detail:e}))
+  // Audio stops on the audio clock. Only the visual envelope coasts.
+  function relay(e:Energy){
+    if (window.parent!==window)window.dispatchEvent(new CustomEvent('reprise-meter',{detail:e}))
   }
-  function frame(t:number) {
-    if (!active || document.hidden || root.dataset.power==='low' || root.dataset.motion==='0') return
-    if (t-last>=(reduced.matches?100:32)) {
-      last=t
-      send(spectrum.read(t))
+  function frame(now:number) {
+    ticket=0
+    if(!allowed())return
+    const elapsed=last?now-last:33
+    if (elapsed>=30) {
+      last=now
+      if(active) {
+        lastSignal=spectrum.read(now)
+        relay(lastSignal)
+      }
+      draw(lastSignal,active||mirrored,Math.min(.075,elapsed/1000))
     }
-    ticket=requestAnimationFrame(frame)
+    if(active || mirrored || ease.amount>0)ticket=requestAnimationFrame(frame)
+  }
+  function wake() {
+    if(!ticket && allowed())ticket=requestAnimationFrame(frame)
   }
   function motionState() {
-    cancelAnimationFrame(ticket)
-    if (!active || document.hidden || root.dataset.power==='low' || root.dataset.motion==='0') send(blank())
-    else ticket=requestAnimationFrame(frame)
+    if(!allowed()){
+      cancelAnimationFrame(ticket);ticket=last=0
+      ease.reset()
+      pace(1)
+      glints.update(false,0,0)
+      body.classList.remove('reacting','motionReady')
+      for(const name of ['--response','--energy','--kick'])body.style.setProperty(name,'0')
+      if(active)relay(idle)
+      return
+    }
+    if(!ease.amount)draw(idle,false,0)
+    body.classList.add('motionReady')
+    wake()
   }
-  new MutationObserver(motionState).observe(root,{attributes:true,attributeFilter:['data-power','data-motion']})
+  new MutationObserver(motionState).observe(root,{attributes:true,attributeFilter:['data-power','data-motion','data-theme']})
+  reduced.addEventListener('change',motionState)
   document.addEventListener('visibilitychange',motionState)
-  if (window.parent!==window) window.addEventListener('reprise-monitor',evt=>{
-    if (!active) draw((evt as CustomEvent<Energy>).detail)
+  window.addEventListener('resize',wake)
+  if (window.parent!==window)window.addEventListener('reprise-monitor',evt=>{
+    if (active)return
+    const e=(evt as CustomEvent<Energy>).detail
+    mirrored=e.alive
+    if(mirrored)lastSignal=e
+    wake()
   })
+  motionState()
   return (playing:boolean)=>{
-    if (playing===active) return
+    if(playing===active)return
     active=playing
-    motionState()
+    mirrored=false
+    if (!active)relay(idle)
+    if(!ticket)last=0
+    wake()
   }
 }

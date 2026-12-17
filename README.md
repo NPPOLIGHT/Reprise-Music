@@ -2,26 +2,36 @@
 
 **前奏听一次，喜欢的段落反复听。** 余韵是一款适用于 Windows 和 Android 的本地音乐播放器。它能自动寻找循环接点，也能给每首歌保存多组自定义范围。歌曲、歌词和听歌记录留在设备上。
 
-[下载 0.2.1 公开预览版](https://github.com/NPPOLIGHT/Reprise-Music/releases/tag/v0.2.1) · [从源码构建](docs/build.md) · [报告问题](https://github.com/NPPOLIGHT/Reprise-Music/issues) · [MIT 许可证](LICENSE)
+[下载 0.2.2 公开预览版](https://github.com/NPPOLIGHT/Reprise-Music/releases/tag/v0.2.2) · [从源码构建](docs/build.md) · [报告问题](https://github.com/NPPOLIGHT/Reprise-Music/issues) · [MIT 许可证](LICENSE)
 
-![Windows 播放器，光谱主题](docs/余韵-0.2.1-Windows.png)
+![Windows 播放器，光谱主题](docs/余韵-0.2.2-Windows.png)
 
 ## 下载和打开
 
 | 版本 | 下载 | 使用方法 |
 | --- | --- | --- |
-| Windows x64 | [便携包 ZIP](https://github.com/NPPOLIGHT/Reprise-Music/releases/download/v0.2.1/Reprise-Windows-x64.zip) | 解压完整文件夹，双击 `Reprise/余韵.exe`。需要 .NET Framework 4.6.2 或更高版本及 [WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/) |
-| Android 8 及以上 | [安装包 APK](https://github.com/NPPOLIGHT/Reprise-Music/releases/download/v0.2.1/Reprise-Android.apk) | 使用系统安装器打开，建议更新 Android 系统 WebView |
-| 免安装 | [单文件播放器](https://github.com/NPPOLIGHT/Reprise-Music/releases/download/v0.2.1/Reprise.html) | 保存到本机，用较新的 Edge 或 Chrome 打开。重新打开后请再次选择歌曲或文件夹 |
-| 五套主题 | [动态对比页](https://github.com/NPPOLIGHT/Reprise-Music/releases/download/v0.2.1/Reprise-Themes.html) | 用浏览器打开。任选一侧播放，桌面和手机视图同步显示音乐动效。预览不计入收听统计 |
+| Windows x64 | [便携包 ZIP](https://github.com/NPPOLIGHT/Reprise-Music/releases/download/v0.2.2/Reprise-Windows-x64.zip) | 解压完整文件夹，双击 `Reprise/余韵.exe`。需要 .NET Framework 4.6.2 或更高版本及 [WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/) |
+| Android 8 及以上 | [安装包 APK](https://github.com/NPPOLIGHT/Reprise-Music/releases/download/v0.2.2/Reprise-Android.apk) | 使用系统安装器打开，建议更新 Android 系统 WebView |
+| 免安装 | [单文件播放器](https://github.com/NPPOLIGHT/Reprise-Music/releases/download/v0.2.2/Reprise.html) | 保存到本机，用较新的 Edge 或 Chrome 打开。重新打开后请再次选择歌曲或文件夹 |
+| 五套主题 | [动态对比页](https://github.com/NPPOLIGHT/Reprise-Music/releases/download/v0.2.2/Reprise-Themes.html) | 用浏览器打开。任选一侧播放，桌面和手机视图同步显示音乐动效。预览不计入收听统计 |
 
-Windows 程序尚无发布者签名。APK 使用项目的本地测试签名，未上架应用商店。下载后可以对照 [SHA-256 校验表](https://github.com/NPPOLIGHT/Reprise-Music/releases/download/v0.2.1/SHA256SUMS.txt) 检查文件。GitHub 自动附带的 Source code 是源码包，直接使用请选择上表中的文件。
+Windows 程序尚无发布者签名。APK 使用项目的本地测试签名，未上架应用商店。下载后可以对照 [SHA-256 校验表](https://github.com/NPPOLIGHT/Reprise-Music/releases/download/v0.2.2/SHA256SUMS.txt) 检查文件。GitHub 自动附带的 Source code 是源码包，直接使用请选择上表中的文件。
 
 ## 听一首歌的三种方式
 
 - **交给播放器**。第一次从开头播放到 B，随后从 A 再听。有效文件标记优先于自动分析。匹配不可靠时，保留整曲或只略过较长的首尾近静音。
 - **只听喜欢的部分**。点「自定义循环」，将 A 和 B 放在想反复听的乐句两端。先试听衔接，满意后保存。保存后的手动方案优先于自动选点。
 - **最后接回尾奏**。回跳次数填 2，前奏播放一次，主体共听三遍，接着听完原尾奏。填 0 会一直循环。
+
+## 从播放到暂停
+
+封面、播放按钮和频谱会平滑响应播放状态。暂停后，光谱主题的波形逐渐回到静止形态，按钮边缘仍以低速流动。再次播放时，彩色灯带从当前位置随音乐加速。可在「外观与主题」中关闭律动或开启低功耗。
+
+![播放与暂停的实时变化](docs/余韵-播放过渡.gif)
+
+五套主题拥有各自的菜单、音量条和选择状态。播放模式按钮可用键盘操作，方向键移动，回车确认，Esc 取消。在手机上点按选择，按返回键先关闭当前菜单。
+
+![五套主题的播放模式菜单和音量条](docs/余韵-主题菜单与音量.png)
 
 ## 星空灯带
 
@@ -33,7 +43,7 @@ Windows 程序尚无发布者签名。APK 使用项目的本地测试签名，�
 
 ## 给一首歌存两种循环
 
-![手机版的循环方案、播放页与音乐工具](docs/余韵-0.2.1-手机.png)
+![Android 的空曲库、播放模式、自定义循环与音量设置](docs/余韵-0.2.2-Android.png)
 
 1. 在「循环试听集」点《潮汐之外》，或打开右上角的 **… → 音乐工具 → 添加文件夹** 导入自己的歌。直接选歌保留当前播放模式，「播放全部」会切到列表循环。
 2. Windows 从底部播放栏进入 **自定义循环**。手机点底部封面进入播放页后再点这个按钮。
@@ -53,6 +63,12 @@ Windows 程序尚无发布者签名。APK 使用项目的本地测试签名，�
 - **合并**保留本机正在使用的方案，重名且不同的导入方案另起名字。已有非零歌词偏移优先。歌单按原顺序追加新歌，喜欢取并集。未匹配的摘要可以等文件齐了再连接。外观与音效设置需勾选才会采用。
 - **设置 JSON**只带相关歌曲的摘要、循环、歌词偏移、喜欢、歌单和通用外观音效偏好。音频、歌词原文、文件路径、设备专属设置、盲听记录和收听历史都留在本机。**M3U8** 是另一种用途，含曲目和相对路径，适合与其他播放器交换歌单。导入只匹配已授权的本地歌曲，略过外部流和无法唯一匹配的条目。
 
+## Windows 桌面歌词
+
+在「音乐工具」或托盘右键菜单中打开桌面歌词。平时只显示带描边的文字。悬停时可以切歌、暂停、换色、调节字号或切换单双行。拖动文字改变位置。锁定后鼠标可以穿透歌词，在托盘菜单里选「解锁桌面歌词」即可恢复操作。没有同步歌词时显示曲名。
+
+![透明歌词及悬停工具条](docs/余韵-桌面歌词.png)
+
 ## 日常功能
 
 | 入口 | 用法 |
@@ -68,12 +84,13 @@ Windows 程序尚无发布者签名。APK 使用项目的本地测试签名，�
 ## 本地数据和适用范围
 
 - Windows 在 `%LOCALAPPDATA%\Reprise` 保存数据。Android 使用系统文件选择器授权和应用私有存储。音乐只读，移出曲库会保留原文件。单文件网页版和拖入的文件需要再次授权。普通播放、分析和迁移无需登录或云端服务。
+- 歌单可以保留 NCM 专属格式的本地引用。余韵会显示 NCM 标记并在连续播放时跳过，请在网易云音乐中收听这类文件。
 - 支持常见 MP3、WAV、FLAC、Ogg Vorbis，以及系统解码器支持的其他本地格式。支持 WAV 前向 smpl 和以采样帧计的 LOOPSTART 配 LOOPEND 或 LOOPLENGTH。长音频按段读取和预缓冲，根据设备、时长、体积和预计解码开销选择播放方式。长曲自动分析取首尾各最多 16 秒，波形随读取逐步补全。长音频的可用格式取决于系统 WebView 和解码器。
 - Android 通常在暂停后保留约两分钟的通知。前台媒体服务无法阻止手动强停、系统回收或厂商限制。未做用户手机整夜耗电、真实蓝牙硬件或实车验证。可从「后台与音频」进入系统应用信息查看电池限制。程序不会自动更改这些设置。
 - 三首原创试听曲沿用实际自动分析，没有预填接点。《潮汐之外》《玻璃花房》《凌晨快车》的预期周期分别为 38.4、28.8 和 30.72 秒。
 
 ## 构建、验证与许可
 
-- 阅读[构建说明](docs/build.md)、[本版验证与技术选型](docs/verification-0.2.1.md)和[功能清单](docs/roadmap.md)。
+- 阅读[构建说明](docs/build.md)、[本版验证与技术选型](docs/verification-0.2.2.md)和[功能清单](docs/roadmap.md)。
 - 了解[循环算法的调研](docs/research.md)、[音频与曲库依赖](docs/research-0.2.0.md)和[开发约定](AGENTS.md)。
 - 项目自有源码按 [MIT](LICENSE) 许可发布。请保留版权与许可声明。第三方依赖沿用各自的许可，详细声明随播放器页面分发。Windows 便携包另含 WebView2 许可文件。

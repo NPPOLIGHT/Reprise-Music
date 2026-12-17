@@ -1,0 +1,52 @@
+/* Both action glyphs stay in the same grid cell, including fast reversals. */
+.transportGlyph {display:inline-grid;place-items:center;pointer-events:none}
+.transportGlyph svg {grid-area:1/1;transform-origin:center;display:block}
+.transportGlyph svg:first-child {opacity:1;transform:scale(1) translateX(.6px)}
+.transportGlyph svg:last-child {opacity:0;transform:scale(.65) rotate(-18deg)}
+.showPause .transportGlyph svg:first-child {opacity:0;transform:scale(.65) rotate(18deg)}
+.showPause .transportGlyph svg:last-child {opacity:1;transform:scale(1) rotate(0)}
+#discArt,html[data-theme=lines] #detail .linesDisc {animation:none}
+@media(prefers-reduced-motion:no-preference) {
+  .transportGlyph svg {transition:opacity .19s ease,transform .28s cubic-bezier(.2,.75,.3,1)}
+  .reactive {pointer-events:none;opacity:var(--response,0)}
+  .reacting .soundRing,.reacting .soundMini {opacity:var(--response,0)}
+  #detail .record,.sleeve img,.vinyl {transition:filter .22s ease,transform .13s ease-out}
+  #detail .backdrop,#starlight {transition:opacity .32s ease-out}
+  [data-theme=prism] .sleeve::after,[data-theme=prism] .vinyl::after {transition:opacity .43s ease-out}
+  html:is([data-theme=classic],[data-theme=prism],[data-theme=lines]) #discArt {rotate:var(--turn,0deg)}
+  html[data-theme=lines] .motionReady #detail .linesDisc {opacity:calc(1 - var(--response,0))}
+  html[data-theme=lines] .motionReady .soundRing {opacity:var(--response,0)}
+  .reacting .record {filter:drop-shadow(0 0 calc(var(--kick)*28px + 3px) #ffdebe50)}
+  .reacting .miniCover .soundMini {transition:opacity .08s linear}
+}
+@media(min-width:746px) and (prefers-reduced-motion:no-preference) {
+  /* This is the same canvas at rest, during playback, and during release. */
+  html:is([data-theme=lines],[data-theme=prism]) .motionReady .linesWide {visibility:hidden}
+  html:is([data-theme=lines],[data-theme=prism]) .motionReady .soundField {
+    display:block;opacity:1;position:absolute;top:50%;right:0;transform:translateY(-50%);width:46%;height:auto;
+  }
+  html[data-theme=lines] .motionReady .soundField {width:min(60%,680px)}
+}
+@media(min-width:746px) and (max-width:1080px){
+  html:is([data-theme=lines],[data-theme=prism]) .motionReady .soundField {width:30%}
+}
+html[data-motion="0"] #discArt,html[data-power=low] #discArt {rotate:none}
+@media (prefers-reduced-motion:reduce) {
+  .transportGlyph svg {transition:none}
+  .reactive {display:none!important}
+}
+
+@media(min-width:746px){
+  .song.current .order {display:grid;place-items:center}
+  .song.current .order>* {grid-area:1/1;transition:opacity .22s,transform .22s}
+  .song.current .order svg,body.playing .song.current .order>span {opacity:0;transform:scale(.7)}
+  body.playing .song.current .order svg {opacity:1;transform:scale(1)}
+  [data-theme=paper] .song.current .order {display:none}
+}
+@media(max-width:745px) and (prefers-reduced-motion:no-preference){
+  html[data-theme=lines] .motionReady .linesWide {visibility:hidden}
+  html[data-theme=lines] .motionReady .soundField {
+    display:block;opacity:1;position:absolute;top:50%;right:0;
+    width:47%;height:auto;transform:translateY(-50%)
+  }
+}

@@ -1,5 +1,6 @@
 """Synthetic FLAC, blind comparison, timed lyrics and date-specific privacy checks."""
 from pathlib import Path
+import json
 import io
 import struct
 import sys
@@ -8,7 +9,7 @@ import soundfile as sf
 from playwright.sync_api import sync_playwright, expect
 
 ROOT=Path(__file__).resolve().parents[1]
-PLAYER=ROOT/(sys.argv[1] if len(sys.argv)>1 else 'dist/0.2.1/Reprise.html')
+PLAYER=ROOT/(sys.argv[1] if len(sys.argv)>1 else ("dist/"+json.loads((ROOT/"package.json").read_text("utf-8"))["version"]+"/Reprise.html"))
 
 def flac_fixture():
     # Replace only Vorbis comments in this synthetic in-memory test recording.

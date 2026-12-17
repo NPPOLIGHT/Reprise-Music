@@ -1,5 +1,6 @@
 """Build a locally testable APK with JDK 17 and Android 36 command-line tools."""
 from pathlib import Path
+import json
 import os
 import shutil
 import subprocess
@@ -66,4 +67,4 @@ def package(out):
 
 
 if __name__ == "__main__":
-    package(sys.argv[1] if len(sys.argv)>1 else "dist/0.2.1")
+    package(sys.argv[1] if len(sys.argv)>1 else ("dist/"+json.loads((ROOT/"package.json").read_text("utf-8"))["version"]))

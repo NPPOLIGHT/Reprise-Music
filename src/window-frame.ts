@@ -1,4 +1,4 @@
-import {windows, onHost, sendHost} from './native.ts'
+import {windows, android, onHost, sendHost} from './native.ts'
 
 // Only the Windows host opts into a custom frame, after enabling WebView2's
 // native drag regions. The browser edition, gallery and Android get no chrome.
@@ -39,6 +39,12 @@ if (windows && (window as Window & {repriseFrame?:boolean}).repriseFrame) {
     max.setAttribute('aria-label',max.title)
   })
   const main=document.querySelector('main')!
+  main.addEventListener('scroll',()=>main.classList.toggle('hasScroll',main.scrollTop>0),{passive:true})
+  sendHost('window:ready')
+}
+
+if(android || document.documentElement.dataset.frame) {
+  const html=document.documentElement
   const update=()=>{
     const name=html.dataset.theme
     const view=document.body.classList.contains('expanded')?'detail':'library'
@@ -48,7 +54,5 @@ if (windows && (window as Window & {repriseFrame?:boolean}).repriseFrame) {
   palette.observe(html,{attributes:true,attributeFilter:['data-theme']})
   const detail=document.getElementById('detail')!
   palette.observe(detail,{attributes:true,attributeFilter:['hidden']})
-  main.addEventListener('scroll',()=>main.classList.toggle('hasScroll',main.scrollTop>0),{passive:true})
   update()
-  sendHost('window:ready')
 }
