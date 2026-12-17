@@ -114,8 +114,7 @@ def run(b,mobile):
     if mobile:click('collapse')
     tools('showTimer');choose('endAction','pause');back()
     tools('showStats');choose('period','range');choose('rankBy','artist');back()
-    # Queue changes skip reference-only files. No distributor-specific data
-    # or third-party media are needed to exercise this path.
+    # Keep a malformed NCM in the catalog without queuing it.
     sel('files').set_input_files([{'name':'External - Sample.ncm','mimeType':'application/octet-stream',
         'buffer':b'placeholder'},fixture('Original',1),fixture('Second',2)])
     expect(sel('title')).to_have_text('Original',timeout=14000)
@@ -131,7 +130,7 @@ def run(b,mobile):
     click('play');p.wait_for_timeout(220);click('play')
     assert p.evaluate('window.oldRow && window.oldRow===document.querySelector("#songs li.current")')
     assert not errors,errors
-    print('Dialog menus, NCM skip and stable list nodes passed')
+    print('Dialog menus, broken NCM skip and stable list nodes passed')
     p.close()
 
 if __name__=='__main__':

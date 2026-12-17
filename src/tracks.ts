@@ -1,8 +1,12 @@
+import { cloudTags } from './ncm.ts'
 import { parseBlob, selectCover } from 'music-metadata'
 import { convert, type Format, type Mode, type Region } from './loop.ts'
 
 export type FileLoop = {a:number; b:number; rate:number}
-export type Details = {
+export type AlbumTags = {
+  albumArtist?:string;trackNumber?:number;discNumber?:number;year?:number;release?:string
+}
+export type Details = AlbumTags & {
   title?:string; artist?:string; album?:string; cover?:Blob; duration?:number
   encoding?:string; sourceRate?:number; marker?:FileLoop; channels?:number
   gain?:{track?:number;album?:number;peak?:number;albumPeak?:number}
@@ -57,6 +61,18 @@ export function markerRegion(tag:FileLoop|undefined, f:Format) {
   if (tag) return convert({a:tag.a,b:tag.b,fade:0},tag.rate,f)
 }
 
+// RIFF INFO does not always declare a character set. Only reinterpret legacy
+// single-byte text with strong evidence of CJK, never valid Unicode tags.
+export function wavText(s?:string) {
+  if(!s || /[^\x00-\xff]/.test(s) || !/[\x80-\xff]{4}/.test(s))return s
+  const bytes=Uint8Array.from(s,c=>c.charCodeAt(0))
+  for(const encoding of ['utf-8','gb18030'])try {
+    const decoded=new TextDecoder(encoding,{fatal:true}).decode(bytes)
+    if(/[\u3040-\u30ff\u3400-\u9fff]{2}/.test(decoded))return decoded
+  }catch{}
+  return s
+}
+
 export async function metadata(file:Blob, buffer?:ArrayBuffer, details=!!buffer): Promise<Details> {
   const wav = buffer ? wavLoop(buffer) : undefined
   try {
@@ -74,7 +90,17 @@ export async function metadata(file:Blob, buffer?:ArrayBuffer, details=!!buffer)
     const synced=timed?.syncText.filter(s=>typeof s.timestamp==='number').map(s=>({ms:s.timestamp!,text:s.text}))
     const gain={track:t.replayGainTrackGain?.dB,album:t.replayGainAlbumGain?.dB,
       peak:t.replayGainTrackPeak?.ratio,albumPeak:t.replayGainAlbumPeak?.ratio}
-    return {artist,title,album:t.album,cover,duration,encoding:codec,sourceRate:sampleRate,
+    const marker=t.description?.find(v=>v.startsWith('163 key(')) ??
+      t.comments?.find(v=>v.text?.startsWith('163 key('))?.text
+    const cloud=marker?cloudTags(marker):undefined
+    const text=(v?:string)=>(meta.format.container==='WAVE'||file.type==='audio/wav'?wavText(v):v)?.trim()||undefined
+    const album=text(t.album)
+    const albumArtist=text(t.albumArtist)
+    const release=t.mbReleaseId?'mb:'+t.mbReleaseId:cloud?.release
+    return {artist:text(artist)??cloud?.artist,title:text(title)??cloud?.title,album:album??cloud?.album,
+      albumArtist:t.compilation?'群星':albumArtist!==album?albumArtist:undefined,release,
+      trackNumber:t.trackNumber,discNumber:t.discNumber,year:t.year,
+      cover,duration:duration??cloud?.duration,encoding:codec,sourceRate:sampleRate,
       channels:meta.format.numberOfChannels,gain,lyrics,synced,
       marker:wav ?? vorbisLoop(tags,sampleRate ?? 0)}
   } catch {

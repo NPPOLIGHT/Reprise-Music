@@ -1,6 +1,6 @@
 {
   "name": "reprise-local-player",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "private": true,
   "license": "MIT",
   "repository": "github:NPPOLIGHT/Reprise-Music",
@@ -23,6 +23,7 @@
     "lucide": "1.94.0",
     "mediabunny": "1.66.8",
     "music-metadata": "13.6.1",
+    "ncmdump-js": "0.0.3",
     "pleco-xa": "2.0.5",
     "sortablejs": "1.15.7"
   },

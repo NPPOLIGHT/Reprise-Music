@@ -28,6 +28,7 @@ import org.json.JSONObject;
 final class MusicFiles {
     private final ContentResolver resolver;
     private final Map<String,Uri> audio=new ConcurrentHashMap<>(), words=new ConcurrentHashMap<>();
+    private final Map<String,Uri> covers=new ConcurrentHashMap<>();
     private static final String[] COLUMNS={Document.COLUMN_DOCUMENT_ID,Document.COLUMN_DISPLAY_NAME,
             Document.COLUMN_MIME_TYPE,Document.COLUMN_SIZE,Document.COLUMN_LAST_MODIFIED};
     MusicFiles(ContentResolver resolver){this.resolver=resolver;}
@@ -45,7 +46,7 @@ final class MusicFiles {
         int i=name.lastIndexOf('.');
         return (i>0?name.substring(0,i):name).toLowerCase(Locale.ROOT);
     }
-    private void add(JSONArray output,Uri uri,String name,String root,String path,long size,long modified,Uri lrc) throws Exception {
+    private void add(JSONArray output,Uri uri,String name,String root,String path,long size,long modified,Uri lrc,Uri cover,long stamp) throws Exception {
         if(name==null||!name.matches("(?i).+\\.(mp3|flac|wav|ogg|oga|opus|m4a|aac|ncm)"))return;
         if(size<=0) {
             try(AssetFileDescriptor f=resolver.openAssetFileDescriptor(uri,"r")){
@@ -56,12 +57,13 @@ final class MusicFiles {
         String key=id(uri);
         audio.put(key,uri);
         if(lrc==null)words.remove(key);else words.put(key,lrc);
-        output.put(new JSONObject().put("id",key).put("size",size).put("name",name)
+        if(cover==null)covers.remove(key);else covers.put(key,cover);
+        output.put(new JSONObject().put("cover",cover==null?null:id(cover)+":"+stamp).put("id",key).put("size",size).put("name",name)
                 .put("modified",modified).put("root",root).put("path",path).put("lyrics",lrc!=null));
     }
     void single(JSONArray output,Uri uri) {
         try(Cursor c=resolver.query(uri,COLUMNS,null,null,null)){
-            if(c!=null && c.moveToFirst())add(output,uri,c.getString(1),"",c.getString(1),c.getLong(3),c.getLong(4),null);
+            if(c!=null && c.moveToFirst())add(output,uri,c.getString(1),"",c.getString(1),c.getLong(3),c.getLong(4),null,null,0);
         } catch(Exception ignored) { /* provider unavailable */ }
     }
     private void collectTree(JSONArray output,Uri tree) {
@@ -75,20 +77,26 @@ final class MusicFiles {
             Uri list=DocumentsContract.buildChildDocumentsUriUsingTree(tree,pair[0]);
             try(Cursor c=resolver.query(list,COLUMNS,null,null,null)){
                 if(c==null)continue;
-                Map<String,Uri> text=new HashMap<>();
+                Map<String,Uri> text=new HashMap<>(),art=new HashMap<>();
+                Map<String,Long> stamps=new HashMap<>();
                 while(c.moveToNext()) {
                     String name=c.getString(1);
                     if(name==null)continue;
                     if(Document.MIME_TYPE_DIR.equals(c.getString(2)))dirs.add(new String[]{c.getString(0),pair[1]+name+"/"});
                     else if(name.toLowerCase(Locale.ROOT).endsWith(".lrc"))
                         text.put(stem(name),DocumentsContract.buildDocumentUriUsingTree(tree,c.getString(0)));
+                    else if(name.matches("(?i).+\\.(jpg|jpeg|png|webp)") && c.getLong(3)<=8000000){
+                        art.put(stem(name),DocumentsContract.buildDocumentUriUsingTree(tree,c.getString(0)));
+                        stamps.put(stem(name),c.getLong(4));
+                    }
                 }
                 c.moveToPosition(-1);
                 while(c.moveToNext()) {
                     String name=c.getString(1);
                     if(name==null || Document.MIME_TYPE_DIR.equals(c.getString(2)))continue;
                     Uri doc=DocumentsContract.buildDocumentUriUsingTree(tree,c.getString(0));
-                    try{add(output,doc,name,root,pair[1]+name,c.getLong(3),c.getLong(4),text.get(stem(name)));}
+                    try{add(output,doc,name,root,pair[1]+name,c.getLong(3),c.getLong(4),text.get(stem(name)),
+                            art.get(stem(name)),stamps.getOrDefault(stem(name),0L));}
                     catch(Exception ignored){ /* other files remain usable */ }
                 }
             } catch(RuntimeException ignored) { /* keep old references offline */ }
@@ -107,6 +115,7 @@ final class MusicFiles {
     void forget(String key) {
         Uri uri=audio.remove(key);
         words.remove(key);
+        covers.remove(key);
         if(uri!=null && !DocumentsContract.isTreeUri(uri))try {
             resolver.releasePersistableUriPermission(uri,android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
         } catch(SecurityException ignored) { }
@@ -133,7 +142,7 @@ final class MusicFiles {
     private byte[] read(Uri request) throws Exception {
         if(request.getPathSegments().size()!=2)return null;
         String key=request.getLastPathSegment(),kind=request.getPathSegments().get(0);
-        Uri uri="lyric".equals(kind)?words.get(key):audio.get(key);
+        Uri uri="lyric".equals(kind)?words.get(key):"cover".equals(kind)?covers.get(key):audio.get(key);
         if(uri==null)return null;
         try(InputStream in=resolver.openInputStream(uri)){
             if(in==null)return null;
@@ -145,10 +154,11 @@ final class MusicFiles {
             }
             byte[] buffer=new byte[65536];
             int n;
-            if("lyric".equals(kind)){
+            if("lyric".equals(kind)||"cover".equals(kind)){
+                int limit="cover".equals(kind)?8000000:2097152;
                 ByteArrayOutputStream text=new ByteArrayOutputStream();
                 while((n=in.read(buffer))>0) {
-                    if(text.size()+n>2097152)return null;
+                    if(text.size()+n>limit)return null;
                     text.write(buffer,0,n);
                 }
                 return text.toByteArray();

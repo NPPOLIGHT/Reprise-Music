@@ -7,7 +7,7 @@ export const windows=globalThis.location?.origin==='https://reprise.invalid'
 export const android=globalThis.location?.origin==='https://appassets.androidplatform.net'
 export const hosted=windows||android
 const idPattern=/^[a-f0-9]{64}$/
-export type Registered={id:string;name:string;size:number;modified?:number;root?:string;path?:string;lyrics?:boolean}
+export type Registered={id:string;name:string;size:number;modified?:number;root?:string;path?:string;lyrics?:boolean;cover?:string}
 type WebView={postMessage:(s:string)=>void;addEventListener:(name:string,fn:(e:MessageEvent)=>void)=>void}
 const bridge=(globalThis as unknown as {chrome?:{webview?:WebView}}).chrome?.webview
 
@@ -96,6 +96,16 @@ export function decodeText(raw:ArrayBuffer) {
   if(bytes[0]===254 && bytes[1]===255) return new TextDecoder('utf-16be').decode(raw)
   try {return new TextDecoder('utf-8',{fatal:true}).decode(raw)}
   catch {return new TextDecoder('gb18030').decode(raw)}
+}
+
+export async function sidecar(entry:Entry,signal?:AbortSignal) {
+  if(entry.coverFile && entry.coverFile.size<=8_000_000)return entry.coverFile
+  if(!entry.coverRef || !entry.localRef || !hosted || !idPattern.test(entry.localRef))return
+  const res=await fetch('/cover/'+entry.localRef,{cache:'no-store',signal})
+  if(res.ok) {
+    const blob=await res.blob()
+    if(blob.size>0&&blob.size<=8_000_000)return blob
+  }
 }
 
 export async function lyricsOf(entry:Entry) {

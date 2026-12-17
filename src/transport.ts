@@ -181,6 +181,17 @@ export class Transport {
     this.offset = 0
     this.original=this.loop=loop
   }
+  // A newly analysed streamed loop can be installed without restarting
+  // the current voice. A late result after a seek must not make the cursor jump.
+  adoptAutomatic(r:Region) {
+    if(!this.data || this.previewing || !valid(r,this.data) || this.loop?.limit!==undefined)return false
+    if(this.voice) {
+      if(!this.voice.output.adopt?.(r))return false
+      this.voice.loop=r
+    } else if(this.offset>=r.b)return false
+    this.original=this.loop=r
+    return true
+  }
   configure(loop?:Region) {
     const saved = this.resumeAfterPreview
     const resume = saved?.playing ?? this.playing

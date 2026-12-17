@@ -1,0 +1,134 @@
+/* The artwork is its own accessible target. Text still plays the song. */
+.titleCell {
+  display:flex; align-items:center; min-width:0; height:100%; gap:13px;
+}
+.titleCell .songButton {flex:1;border-radius:0}
+#tracks .titleCell {flex:1;gap:9px}
+#tracks .titleCell .songText,#tracks .titleCell .songText span {display:block}
+.albumLink {
+  --thumb:42px;flex:none;position:relative;isolation:isolate;
+  width:var(--thumb);height:var(--thumb);overflow:hidden;
+  padding:0;border-radius:7px;background:var(--control);
+}
+.albumLink::before {
+  position:absolute;inset:22%;border-radius:50%;border:1px solid var(--line);content:"";
+  background:radial-gradient(circle,var(--dim) 0 11%,transparent 14%);
+}
+.albumLink img {position:relative;display:block;object-fit:cover;width:100%;height:100%;pointer-events:none}
+.albumLink img:not([src]),#collectionCover:not([src]) {visibility:hidden}
+#tracks .albumLink {--thumb:40px}
+.song .pcAlbum button {
+  display:block;text-align:left;width:100%;max-width:100%;text-overflow:ellipsis;overflow:hidden;
+  color:inherit;line-height:32px;border-radius:0
+}
+.song .pcAlbum button:hover {background:transparent;text-decoration:underline;text-underline-offset:3px;color:var(--red)}
+#library #albumBack {
+  flex:none;min-width:38px;min-height:38px;color:var(--ink);
+  font-size:14px;gap:5px;padding:0 6px;border-radius:8px
+}
+#albumBack svg {width:20px;height:20px}
+#albumBack:hover {color:var(--red)}
+.albumView .toolbar .brand {display:none}
+.albumView .about {min-width:0;flex-shrink:1}
+#library .collection #heading {max-width:100%;overflow-wrap:anywhere}
+#library.albumView .about h1 {
+  display:-webkit-box; -webkit-box-orient:vertical;-webkit-line-clamp:2;
+  overflow:hidden;line-height:1.34;text-overflow:ellipsis;white-space:normal;letter-spacing:.015em;
+}
+#library.albumView #albumCredit {
+  margin:8px 0 0; line-height:1.6; overflow:hidden;white-space:nowrap;text-overflow:ellipsis;
+  color:var(--ink);font-size:15px
+}
+#library.albumView #summary {margin:3px 0 16px;line-height:1.5;font-variant-numeric:tabular-nums}
+#library.albumView .collection .linesWide {display:none}
+[data-theme=lines] .albumLink {--thumb:36px;border-radius:0}
+[data-theme=lines] #library.albumView .sleeve {display:block}
+[data-theme=lines] #library.albumView .sleeve span {display:none}
+[data-theme=lines] #library.albumView .sleeve img {border-radius:0;box-shadow:none}
+[data-theme=paper] .albumLink {border-radius:3px}
+@media (min-width:746px) {
+  [data-theme=prism] #library.albumView .about,
+  [data-theme=lines] #library.albumView .about,
+  [data-theme=classic] #library.albumView .about {width:50%;flex:none}
+  html:not([data-theme=night]) #library.albumView .collection {justify-content:flex-start}
+  html:not([data-theme=night]) #library.albumView .collection .soundField {width:24%;right:0}
+  [data-theme=night] .albumLink {--thumb:49px;border-radius:10px}
+  [data-theme=night] #library.albumView .about {grid-template-columns:minmax(0,1fr) auto}
+  [data-theme=night] #library.albumView #playAll {grid-row:1/4}
+  [data-theme=night] #library.albumView #summary {margin:0}
+  [data-theme=night] #library.albumView #albumCredit {margin:0;font-size:14px}
+  [data-theme=paper] #library #songs .titleCell {display:block;height:auto}
+  [data-theme=paper] #songs .titleCell .albumLink {
+    display:block;width:100%;height:auto;aspect-ratio:1;border-radius:1px;box-shadow:0 6px 15px #50341621
+  }
+  [data-theme=paper] #songs .song .rowMore {z-index:1}
+  [data-theme=paper] #library.albumView main {
+    grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto 1fr;padding-top:0;gap:10px
+  }
+  [data-theme=paper] #library.albumView .toolbar {grid-area:1/1;height:72px}
+  [data-theme=paper] #library.albumView #albumBack {margin-right:auto}
+  [data-theme=paper] #library.albumView .collection {grid-area:2/1;padding:5px 0 18px}
+  [data-theme=paper] #library.albumView .about {display:block;max-width:66%}
+  [data-theme=paper] #library.albumView .about p,[data-theme=paper] #library.albumView .sleeve {display:block}
+  [data-theme=paper] #library.albumView .table {grid-area:3/1}
+  [data-theme=paper] #library.albumView .sleeve img {border-radius:2px}
+  [data-theme=paper] #library.albumView .sleeve {width:clamp(134px,16vw,190px)}
+  [data-theme=paper] #library.albumView .soundField {display:none}
+  /* The record shop uses full sleeves while browsing. On the record itself
+     keep a single large sleeve and set the songs as a compact track list. */
+  [data-theme=paper] #library.albumView #songs {display:block;margin-top:0}
+  [data-theme=paper] #library.albumView .table {padding-top:6px}
+  [data-theme=paper] #library.albumView #songs .song {
+    display:grid;height:68px;padding-inline:8px;border-bottom:1px solid var(--line);
+    grid-template-columns:28px minmax(0,1fr) 56px 32px 32px;gap:12px
+  }
+  [data-theme=paper] #library.albumView #songs .song.current {background:#aa5f4011}
+  [data-theme=paper] #library.albumView #songs .order {display:grid;place-items:center}
+  [data-theme=paper] #library.albumView #songs .titleCell {display:flex}
+  [data-theme=paper] #library.albumView #songs .albumLink {width:42px;height:42px;box-shadow:none}
+  [data-theme=paper] #library.albumView .songButton {display:flex;width:auto}
+  [data-theme=paper] #library.albumView .trackData {padding:0}
+  [data-theme=paper] #library.albumView .trackData span {font-size:16px}
+  [data-theme=paper] #library.albumView .trackData small {margin-top:2px}
+  [data-theme=paper] #library.albumView #songs :is(.pcTime,.icon,input) {position:static;color:var(--tone);background:none}
+  [data-theme=paper] #library.albumView #songs .isLiked {color:var(--red)}
+}
+@media (max-width:1120px) and (min-width:746px){
+  #library.albumView .collection .soundField {display:none}
+  html #library.albumView .collection .about {flex:1}
+}
+@media (max-width:745px) {
+  .albumLink {--thumb:46px}
+  #library .titleCell {gap:11px}
+  #library.albumView .collection {gap:21px}
+  #library.albumView #albumCredit {font-size:13px;margin:4px 0 0}
+  #library.albumView #summary {font-size:12px;margin:1px 0 11px}
+  #library.albumView .collection .about {flex:1}
+  #library.albumView .about h1 {font-size:clamp(17px,4.6vw,22px)}
+  #albumBack span {display:none}
+  [data-theme=lines] .albumLink {--thumb:40px}
+  [data-theme=lines] #library .song.current .order {display:grid;place-items:center}
+  [data-theme=lines] .song.current .order>* {grid-area:1/1}
+  [data-theme=lines] .song.current .order svg,
+  [data-theme=lines] body.playing .song.current .order>span {opacity:0}
+  [data-theme=lines] body.playing .song.current .order svg {opacity:1}
+  [data-theme=lines] #library.albumView .collection .soundField {display:none}
+}
+@media (max-height:535px) {
+  #library.albumView .collection #albumCredit {margin-top:1px}
+  #library.albumView .collection #summary {margin-bottom:5px}
+}
+@media (prefers-reduced-motion:no-preference) {
+  html:not([data-power=low]) .albumLink img {transition:transform .24s}
+  html:not([data-power=low]) .albumLink img[src] {animation:artReady .23s ease-out}
+  html:not([data-power=low]) .albumView .collection {animation:openRecord .28s ease-out}
+}
+@media (hover:hover) {
+  .albumLink:hover img {transform:scale(1.065)}
+  .albumLink:is(:hover,:focus-visible)::after {
+    content:'↗';position:absolute;inset:0;display:grid;place-items:center;
+    color:#fff;background:#06111b73;font:600 20px var(--body);
+  }
+}
+@keyframes openRecord {from {opacity:.55;transform:translateY(7px)}}
+@keyframes artReady {from {opacity:.25}}

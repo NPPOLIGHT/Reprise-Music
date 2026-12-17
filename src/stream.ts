@@ -1,6 +1,6 @@
 import { ADTS, MP3, MP4, WAVE, FLAC, OGG, Input, CustomSource, AudioBufferSink } from 'mediabunny'
-import { readRange } from './file-access.ts'
-import type { Entry } from './loader.ts'
+import type { AudioSource } from './file-access.ts'
+import {hosted} from './native.ts'
 import { positionAt, totalFrames, turnsAt, seamSamples, type Region } from './loop.ts'
 
 export type AudioDataSource = AudioBuffer | PagedAudio
@@ -33,15 +33,18 @@ export class PagedAudio {
     this.block=Math.min(4*sampleRate,Math.floor(2**20/numberOfChannels))
     this.limit=Math.max(4,Math.min(10,Math.floor(16*1024**2/(this.block*numberOfChannels*4))))
   }
-  static async open(e:Entry,signal:AbortSignal) {
+  static async open(e:AudioSource,signal:AbortSignal) {
     signal.throwIfAborted()
     // The source also reads ahead when the decoder has already received its
     // page. Stop those workers at cancellation, before a pending read rejects.
     const abort=()=>input.dispose()
     const input=new Input({formats:[WAVE,FLAC,MP3,MP4,OGG,ADTS],source:new CustomSource({
-      getSize:()=>e.file?.size??e.size??0,
+      getSize:()=>e.size,
       dispose:()=>signal.removeEventListener('abort',abort),
-      read:(from,to)=>readRange(e,from,to,signal),maxCacheSize:4*1024**2,prefetchProfile:'fileSystem'
+      // IPC has higher latency than Blob.slice. Use the library's larger
+      // sequential prefetch profile, still reading only the granted local file.
+      read:(from,to)=>e.read(from,to,signal),maxCacheSize:(hosted?8:4)*1024**2,
+      prefetchProfile:hosted?'network':'fileSystem'
     })})
     signal.addEventListener('abort',abort,{once:true})
     try {
@@ -121,6 +124,43 @@ export class PagedAudio {
     }
     return output
   }
+  // A bounded, single sequential pass for normal-length songs on phones.
+  // Retain only two downsampled channels until the phase check, then send
+  // one to the worker. Native-rate PCM stays in the page cache.
+  async overview(signal:AbortSignal) {
+    const sr=this.sampleRate,stride=Math.max(1,Math.round(sr/4200))
+    const n=Math.floor(this.length/stride)
+    if(n>2_400_000)throw new RangeError('长音频改用首尾分析')
+    let left=new Float32Array(n),frames=0
+    const right=new Float32Array(n)
+    for await(const {buffer,timestamp} of this.sink.buffers(this.first,this.first+this.duration)) {
+      signal.throwIfAborted()
+      if(this.closing || buffer.sampleRate!==sr)throw new Error('音频已更换')
+      const offset=Math.round((timestamp-this.first)*sr)
+      const a=buffer.getChannelData(0),b=buffer.numberOfChannels>1?buffer.getChannelData(1):a
+      const stop=Math.min(buffer.length,n*stride-offset)
+      let i=Math.max(0,-offset)
+      frames+=Math.max(0,stop-i)
+      while(i<stop) {
+        const pos=Math.floor((offset+i)/stride)
+        const until=Math.min(stop,(pos+1)*stride-offset)
+        let l=0,r=0
+        for(;i<until;i++){l+=a[i];r+=b[i]}
+        left[pos]+=l/stride
+        right[pos]+=r/stride
+      }
+    }
+    if(frames<this.length*.97)throw new Error('音频预览不完整')
+    let l=0,r=0,both=0
+    for(let i=0;i<n;i++) {
+      l+=left[i]**2;r+=right[i]**2;both+=(left[i]+right[i])**2
+      const bin=Math.floor(i*this.peaks.length/n)
+      this.peaks[bin]=Math.max(this.peaks[bin],Math.abs(left[i]),Math.abs(right[i]))
+    }
+    if(both<(l+r)*.15) {if(r>l)left=right}
+    else for(let i=0;i<n;i++)left[i]=(left[i]+right[i])*.5
+    return {samples:left,rate:sr/stride,stride}
+  }
   async seam(r:Region) {
     if (r.fade<2) return
     const [left,right]=await Promise.all([this.read(r.b-r.fade,r.fade),this.read(r.a-r.fade,r.fade+2)])
@@ -145,7 +185,7 @@ export function segmentAt(offset:number,elapsed:number,length:number,block:numbe
   return {start,frames,seam}
 }
 
-export type Scheduled={stop:(at:number)=>void;elapsed:(now:number)=>number}
+export type Scheduled={stop:(at:number)=>void;elapsed:(now:number)=>number;adopt?:(r:Region)=>boolean}
 
 // All times originate in ctx.currentTime. Timers only replenish a look-ahead
 // queue. Adjacent chunks share one absolute frame boundary, including B -> A.
@@ -157,7 +197,7 @@ export function scheduleStream(
   const duration=preview ?? totalFrames(offset,source.length,loop)
   const nodes=new Set<AudioBufferSourceNode>()
   const played:{start:number;frames:number;when:number}[]=[]
-  let closed=false,planned=0,next=0,timer=0,done=0
+  let closed=false,planned=0,next=0,timer=0,done=0,reserved=offset
   let splice:AudioBuffer|undefined
   const clock=(now:number)=>{
     while(played.length && now>=played[0].when+played[0].frames/sr) {
@@ -174,6 +214,7 @@ export function scheduleStream(
         const run=segmentAt(offset,planned,source.length,source.block,loop)
         const n=Math.min(duration-planned,run.frames)
         if(n<=0) throw new Error('分段播放位置异常')
+        reserved=offset+planned+n
         if (loop && run.start<loop.b && loop.b-run.start<=sr*12 && turnsAt(offset+planned,loop)<(loop.limit??Infinity)) {
           // Prefetch the return path ahead of playback. Retain the actual mix
           // so evicting the A-1 or B-1 pages never causes late splice work.
@@ -217,6 +258,15 @@ export function scheduleStream(
   void pump()
   return {
     elapsed:clock,
+    adopt(nextLoop) {
+      // Analysis may finish during an awaited page read. Never replace audio
+      // already scheduled, nor shrink the boundary inside an in-flight read.
+      if(closed || preview!==undefined || !loop || loop.a!==0 || loop.b!==source.length ||
+        loop.limit!==undefined || nextLoop.limit!==undefined || reserved>=nextLoop.b-nextLoop.fade)
+        return false
+      loop=nextLoop
+      return true
+    },
     stop(at) {
       closed=true
       clearTimeout(timer)

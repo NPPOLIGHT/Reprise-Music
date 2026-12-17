@@ -113,7 +113,7 @@ export class Playlists {
       const title=document.createElement('strong'),count=document.createElement('small')
       title.textContent=p.name
       count.textContent=p.ids.length+' 首'+(available!==p.ids.length?' · '+(p.ids.length-available)+' 首离线':'')+
-        (external?' · '+external+' 首 NCM':'')
+        (external?' · '+external+' 首格式不支持':'')
       btn.append(title,count)
       btn.onclick=()=>{this.selected=p.name;close();this.display()}
       row.append(btn,action('重命名','edit',()=>this.rename(p,close),'',true),

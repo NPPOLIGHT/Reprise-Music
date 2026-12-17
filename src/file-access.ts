@@ -20,10 +20,15 @@ export async function readRange(e:Entry,start:number,end:number,signal?:AbortSig
   const size=e.file?.size??e.size??0
   if (start<0||end>size||end<start||!Number.isSafeInteger(start)||!Number.isSafeInteger(end))
     throw new Error('文件长度已改变，请刷新曲库。')
-  if (e.file) return new Uint8Array(await e.file.slice(start,end).arrayBuffer())
+  if (e.file) {
+    const bytes=new Uint8Array(await e.file.slice(start,end).arrayBuffer())
+    signal?.throwIfAborted()
+    if(bytes.length!==end-start) throw new Error('文件长度已改变，请刷新曲库。')
+    return bytes
+  }
   const id=sourceId(e)
   const result=new Uint8Array(end-start)
-  for(let pos=start;pos<end;pos+=BLOCK) {
+  const part=async(pos:number)=>{
     const count=Math.min(BLOCK,end-pos)
     const res=await fetch('/part/'+id+'?offset='+pos+'&count='+count,{signal,cache:'no-store'})
     if (!res.ok) throw new Error('无法读取文件。请重新连接设备或授权文件夹。')
@@ -31,12 +36,33 @@ export async function readRange(e:Entry,start:number,end:number,signal?:AbortSig
     if (chunk.length!==count) throw new Error('音频已变化，刷新曲库后再播放。')
     result.set(chunk,pos-start)
   }
+  // Small bounded batches reduce WebView2 round trips on FLAC seeks. SAF
+  // providers can be sequential streams, so do not fan out reads on Android.
+  const batch=location.origin==='https://reprise.invalid'?3:1
+  for(let pos=start;pos<end;pos+=batch*BLOCK) {
+    signal?.throwIfAborted()
+    const jobs=[]
+    for(let i=0;i<batch && pos+i*BLOCK<end;i++)jobs.push(part(pos+i*BLOCK))
+    await Promise.all(jobs)
+  }
   return result
+}
+
+// A decoder can see a different byte range than the physical file. Fingerprints
+// and sidecars always use the original Entry, never this playback-only view.
+export type AudioSource={
+  size:number;kind:string;file?:File
+  read:(start:number,end:number,signal?:AbortSignal)=>Promise<Uint8Array<ArrayBuffer>>
+}
+
+export function fileSource(e:Entry):AudioSource {
+  return {size:e.file?.size??e.size??0,kind:e.kind??'',file:e.file,
+    read:(start,end,signal)=>readRange(e,start,end,signal)}
 }
 
 // music-metadata's BlobTokenizer needs only size/type and slice(...).arrayBuffer().
 // Coalesce the many tiny reads of ID3/Vorbis headers without reading the song.
-export function tagSource(e:Entry,signal?:AbortSignal):Blob {
+export function tagSource(e:AudioSource,signal?:AbortSignal):Blob {
   if (e.file) return e.file
   const mime:Record<string,string>={MP3:'audio/mpeg',FLAC:'audio/flac',WAV:'audio/wav',
     OGG:'audio/ogg',OGA:'audio/ogg',OPUS:'audio/ogg',M4A:'audio/mp4',AAC:'audio/aac'}
@@ -46,7 +72,7 @@ export function tagSource(e:Entry,signal?:AbortSignal):Blob {
     if (start<begin || begin<0 || end>begin+cache.length) {
       if (end-start>12*BLOCK) throw new Error('跳过超大标签')
       begin=Math.max(0,Math.min(start,size-64*1024))
-      cache=await readRange(e,begin,Math.min(size,Math.max(end,begin+64*1024)),signal)
+      cache=await e.read(begin,Math.min(size,Math.max(end,begin+64*1024)),signal)
     }
     return cache.slice(start-begin,end-begin).buffer
   }})

@@ -5,12 +5,12 @@ export type Suggestion = {points:Region;source:'tag'|'match'|'edges'|'full'}
 
 // Only trim sustained near-silence at the edges of the recording. Preserve
 // quiet notes and internal pauses. A full-track loop is a valid fallback.
-export function edges(data:AudioBuffer): Suggestion {
+export function edges(data:Pick<AudioBuffer,'length'|'sampleRate'|'numberOfChannels'|'getChannelData'>): Suggestion {
   const {length,sampleRate:rate}=data
   const full:Suggestion={points:region(0,length,data,0),source:'full'}
   const channels=Array.from({length:data.numberOfChannels},(_,c)=>data.getChannelData(c))
   const step=Math.round(rate*0.01)
-  const scan=Math.min(Math.floor(length*.2),rate*12)
+  const scan=Math.min(Math.floor(length*.2),rate*30)
   const limit=0.001
   function quiet(start:number) {
     for (const samples of channels) {

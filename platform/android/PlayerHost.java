@@ -147,10 +147,12 @@ final class PlayerHost extends android.content.ContextWrapper {
             boolean temporary = false;
             for (Uri uri : files) {
                 try {
+                    int before=items.length();
+                    this.files.single(items,uri);
+                    if(items.length()==before)continue;
                     getContentResolver().takePersistableUriPermission(uri,
                             Intent.FLAG_GRANT_READ_URI_PERMISSION);
                 } catch (SecurityException denied) { temporary = true; }
-                this.files.single(items,uri);
             }
             boolean warn = temporary;
             handler.post(() -> {
@@ -329,7 +331,9 @@ final class PlayerHost extends android.content.ContextWrapper {
                 textPicker=params.getMode()==FileChooserParams.MODE_OPEN;
                 Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT)
                         .addCategory(Intent.CATEGORY_OPENABLE)
-                        .setType(textPicker?"*/*":"audio/*")
+                        // Providers often classify .ncm as generic binary data.
+                        // MusicFiles checks extensions before persisting any grant.
+                        .setType("*/*")
                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
                         .putExtra(Intent.EXTRA_LOCAL_ONLY, true)
                         .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, !textPicker);

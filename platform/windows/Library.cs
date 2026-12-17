@@ -94,6 +94,17 @@ namespace Reprise
                 foreach(var file in names)if(Audio(file))yield return file;
             }
         }
+        private static string Cover(string song)
+        {
+            foreach(var ext in new[]{".jpg",".jpeg",".png",".webp"}) {
+                var name=Path.ChangeExtension(song,ext);
+                try {
+                    var file=new FileInfo(name);
+                    if(file.Exists && !Linked(name) && file.Length>0 && file.Length<=8000000)return name;
+                } catch(IOException){} catch(UnauthorizedAccessException){}
+            }
+            return null;
+        }
         internal string Index(string[] selected)
         {
             string[] loose,roots;
@@ -116,9 +127,11 @@ namespace Reprise
                     if(found.ContainsKey(id))return;
                     found.Add(id,item.FullName);
                     var lrc=Path.ChangeExtension(path,".lrc");
+                    var cover=Cover(path);
                     string relative=root==null?item.Name:path.Substring(root.TrimEnd('\\').Length+1).Replace('\\','/');
                     output.Add(new {id=id,name=item.Name,size=item.Length,
                         path=relative,root=root==null?"":Id(root),modified=item.LastWriteTimeUtc.Ticks/10000L,
+                        cover=cover==null?null:File.GetLastWriteTimeUtc(cover).Ticks.ToString(),
                         lyrics=File.Exists(lrc)&&!Linked(lrc)});
                 } catch(IOException){}
                 catch(UnauthorizedAccessException){}
@@ -141,6 +154,7 @@ namespace Reprise
             string path;
             lock(sync) { if (!tracks.TryGetValue(parts[2],out path)) return null; }
             if(parts[1]=="lyric")path=Path.ChangeExtension(path,".lrc");
+            if(parts[1]=="cover")path=Cover(path);
             if(!File.Exists(path)||Linked(path))return null;
             using(var file=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete,65536)) {
                 if (parts[1]=="digest") {
@@ -148,8 +162,8 @@ namespace Reprise
                 }
                 long pos=0;
                 int count;
-                if(parts[1]=="lyric") {
-                    if(file.Length>2097152)return null;
+                if(parts[1]=="lyric" || parts[1]=="cover") {
+                    if(file.Length>(parts[1]=="cover"?8000000:2097152))return null;
                     count=(int)file.Length;
                 } else if(parts[1]=="part") {
                     var q=System.Web.HttpUtility.ParseQueryString(uri.Query);

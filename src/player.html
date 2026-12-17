@@ -16,7 +16,7 @@
   <style>/*STYLE*/</style>
 </head>
 <body>
-  <input id="files" type="file" multiple accept="audio/*,.mp3,.flac,.wav,.ogg,.oga,.opus,.aac,.m4a" hidden>
+  <input id="files" type="file" multiple accept="audio/*,.mp3,.flac,.wav,.ogg,.oga,.opus,.aac,.m4a,.ncm,.jpg,.jpeg,.png,.webp" hidden>
   <div id="library">
     <aside>
       <div class="brand"><i data-i="infinity"></i><b>余韵</b><small>Reprise</small></div>
@@ -31,6 +31,7 @@
     </aside>
     <main>
       <div class="toolbar">
+        <button id="albumBack" type="button" title="返回上一列表" aria-label="返回上一列表" hidden><i data-i="return"></i><span>返回</span></button>
         <div class="brand"><i data-i="infinity"></i><b>余韵</b><small>Reprise</small></div>
         <label class="search"><i data-i="search"></i><input type="search" id="find" placeholder="搜索音乐、歌手、专辑" aria-label="搜索当前列表"></label>
         <button id="open" aria-label="添加音乐" class="button"><i data-i="add"></i>添加音乐</button>
@@ -43,6 +44,7 @@
         <div class="sleeve"><img id="collectionCover" alt=""><span></span></div>
         <div class="about">
           <h1 id="heading">循环试听集</h1>
+          <p id="albumCredit" hidden></p>
           <p id="summary"></p>
           <button id="playAll" class="button red filled"><i data-i="play"></i>播放全部</button>
         </div>

@@ -1,5 +1,7 @@
 import { button, byId, icon, input, message, time } from './ui.ts'
-import { jacket } from './art.ts'
+import {Covers} from './covers.ts'
+import {indexAlbums,type Album} from './albums.ts'
+import {InvalidNcm} from './ncm.ts'
 import Sortable from 'sortablejs'
 import {Catalog,externalOnly,playable,ref,registered,portableEntries} from './catalog.ts'
 import {Playlists} from './playlists.ts'
@@ -10,7 +12,8 @@ import { android, hosted, sendHost, onHost, watchImports, pickFiles, forget } fr
 import type { Entry } from './loader.ts'
 
 const names={demo:'循环试听集',local:'本地音乐',liked:'我喜欢的音乐',recent:'最近播放'}
-type View=keyof typeof names|'playlist'
+type LibraryView=keyof typeof names|'playlist'
+type View=LibraryView|'album'
 function list(key:string):string[] {
   try {
     const ids=JSON.parse(localStorage.getItem('reprise.'+key)??'[]')
@@ -32,7 +35,13 @@ export function makeQueue(
     {id:'metro',demo:'metro',name:'凌晨快车',artist:'余韵',album:'循环试听集',seconds:42.24,rate:32000,kind:'MP3'}
   ]
   for(const item of demos) item.key='reprise.v1.'+item.demo
-  const images=new Map<string,string>()
+  const pictures=new Covers()
+  let albums=indexAlbums(demos)
+  let album:Album|undefined
+  let origin:{view:LibraryView;query:string;scroll:number;table:number;song:string}|undefined
+  const main=document.querySelector('main')!
+  const table=document.querySelector<HTMLElement>('.table')!
+  const back=button('albumBack')
   const catalog=new Catalog(), order=new PlayOrder()
   let lookup=new Map<string,Entry>()
   let all:Entry[]=[]
@@ -68,6 +77,8 @@ export function makeQueue(
   }
   function remap() {
     all=[...demos,...catalog.all]
+    albums=indexAlbums(all)
+    pictures.reset()
     lookup=new Map()
     for (const entry of all) {lookup.set(entry.id,entry);lookup.set(ref(entry),entry)}
     const id=(key:string)=>lookup.has(key)?ref(lookup.get(key)!):key
@@ -95,25 +106,49 @@ export function makeQueue(
     try {localStorage.setItem('reprise.session',JSON.stringify({...order.snapshot(),song:ref(e),...context()}))}catch{}
   }
   function cover(entry:Entry) {
-    let image=images.get(entry.id)
-    if (!image && entry.demo) {
-      const canvas=document.createElement('canvas')
-      jacket(canvas,entry.demo)
-      image=canvas.toDataURL('image/jpeg',0.9)
-      images.set(entry.id,image)
-    }
-    return image
+    return pictures.jacket(entry.demo??albums.of(entry)?.id??ref(entry))
   }
-  function imageFor(entry:Entry) {
-    const art=cover(entry)
-    if (art) {
-      const img=new Image()
-      img.alt='';img.src=art;img.dataset.cover=entry.id
-      return img
+  function openAlbum(entry:Entry) {
+    const target=albums.of(entry)
+    if(!target)return
+    if(drawer.open)drawer.close()
+    if(!byId('detail').hidden)button('collapse').click()
+    if(view!=='album')origin={view,query:search.value,scroll:main.scrollTop,table:table.scrollTop,song:ref(entry)}
+    album=target
+    show('album')
+    back.focus({preventScroll:true})
+  }
+  function backToList() {
+    if(view!=='album'||!origin)return false
+    const previous=origin
+    view=previous.view==='playlist'&&!manager.shown?'local':previous.view
+    origin=album=undefined
+    search.value=previous.query
+    selecting=false;checked.clear()
+    render()
+    main.scrollTop=previous.scroll
+    table.scrollTop=previous.table
+    const row=[...byId('songs').children].find(e=>(e as HTMLElement).dataset.id===previous.song)
+    row?.querySelector<HTMLButtonElement>('.albumLink')?.focus({preventScroll:true})
+    return true
+  }
+  back.onclick=backToList
+  function albumLink(entry:Entry,compact:boolean) {
+    const btn=document.createElement('button')
+    btn.className='albumLink'
+    const target=albums.of(entry)
+    const img=new Image()
+    pictures.bind(img,entry,target)
+    btn.append(img)
+    if(!compact && selecting) {
+      btn.tabIndex=-1
+      btn.setAttribute('aria-hidden','true')
+    } else {
+      btn.title='查看专辑 · '+(target?.title??entry.name)
+      btn.setAttribute('aria-label',btn.title)
+      btn.onclick=e=>{e.stopPropagation();openAlbum(entry)}
     }
-    const tile=document.createElement('span')
-    tile.className='tile';tile.append(icon('file'))
-    return tile
+    return btn
   }
   function toggleLike(e:Entry) {
     const id=ref(e)
@@ -122,7 +157,7 @@ export function makeQueue(
     save('likes',[...liked]);publishCatalog();render()
   }
   function entries() {
-    const songs=view==='local'?catalog.all:view==='demo'?demos:view==='playlist'?resolve(manager.shown?.ids??[]):
+    const songs=view==='album'?album?.tracks??[]:view==='local'?catalog.all:view==='demo'?demos:view==='playlist'?resolve(manager.shown?.ids??[]):
       resolve(view==='liked'?[...liked].reverse():recent)
     const query=search.value.trim().toLowerCase()
     return query ? songs.filter(e=>[e.name,e.artist,e.album,e.filename,e.path].join(' ').toLowerCase().includes(query)):songs
@@ -139,7 +174,7 @@ export function makeQueue(
   function choose(entry:Entry,collection?:Entry[]) {
     if (entry.missing) {message('歌曲暂时离线，连接原目录后刷新曲库。');return}
     if(externalOnly(entry)){
-      message('NCM 是网易云专属格式，已保留在歌单。请用网易云音乐播放。')
+      message(new InvalidNcm().message)
       return
     }
     if (drawer.open) drawer.close()
@@ -216,19 +251,22 @@ export function makeQueue(
     const info=document.createElement('span')
     info.className=compact?'songText':'trackData'
     const song=document.createElement('span')
-    if(externalOnly(entry)){
-      row.classList.add('external')
+    if(entry.kind==='NCM'){
+      if(externalOnly(entry))row.classList.add('external')
       const badge=document.createElement('em')
       badge.className='formatTag'
       badge.textContent='NCM'
-      badge.title='需在网易云音乐中播放'
+      badge.title=entry.codec?'NCM · '+entry.codec:'格式暂不支持'
       song.append(badge)
     }
     song.append((entry.missing?'[离线] ':'')+entry.name)
     const subtitle=document.createElement('small')
     subtitle.textContent=entry.artist||'未知歌手'
     info.append(song,subtitle)
-    pick.append(imageFor(entry),info)
+    pick.append(info)
+    const titleCell=document.createElement('div')
+    titleCell.className='titleCell'
+    titleCell.append(albumLink(entry,compact),pick)
     row.onclick=()=>{
       if(!compact && selecting) {
         const id=ref(entry)
@@ -246,14 +284,21 @@ export function makeQueue(
       box.type='checkbox';box.checked=checked.has(ref(entry));box.setAttribute('aria-label','选择 '+entry.name)
       row.append(box)
     } else row.append(orderCell)
-    row.append(pick)
+    row.append(titleCell)
     const more=action('更多 · '+entry.name,'more',()=>options(entry,compact),'',true)
     more.classList.add('rowMore')
     if (compact) {row.append(more);return row}
     for (const [key,value] of [['pcArtist',entry.artist||'未知歌手'],['pcAlbum',entry.album||'未知专辑'],
         ['pcTime',entry.seconds?time(entry.seconds):'–']]) {
       const label=document.createElement('span')
-      label.className=key;label.textContent=value;label.title=value;row.append(label)
+      label.className=key;label.title=value
+      if(key==='pcAlbum' && !selecting && view!=='album' && entry.album && entry.album!=='未知专辑') {
+        const link=document.createElement('button')
+        link.textContent=value
+        link.onclick=e=>{e.stopPropagation();openAlbum(entry)}
+        label.append(link)
+      }else label.textContent=value
+      row.append(label)
     }
     const like=document.createElement('button')
     const on=liked.has(ref(entry))
@@ -298,16 +343,26 @@ export function makeQueue(
     for(const id of ['navLists','mobileLists'])button(id).classList.toggle('active',view==='playlist')
     const active=current()
     const rows=entries()
-    byId('heading').textContent=(view==='playlist'?manager.shown?.name:names[view])||'我的歌单'
+    const detail=view==='album'?album:undefined
+    byId('library').classList.toggle('albumView',!!detail)
+    back.hidden=!detail
+    search.placeholder=detail?'搜索这张专辑':'搜索音乐、歌手、专辑'
+    const credit=byId('albumCredit')
+    credit.hidden=!detail
+    credit.title=credit.textContent=detail?.artist??''
+    const heading=byId('heading')
+    heading.title=heading.textContent=(view==='album'?detail?.title:view==='playlist'?manager.shown?.name:names[view])||'我的歌单'
     const total=rows.every(e=>e.seconds)?rows.reduce((s,e)=>s+e.seconds!,0):0
     const offline=rows.filter(e=>e.missing).length
     const external=rows.filter(e=>!e.missing&&externalOnly(e)).length
-    byId('summary').textContent=rows.length+' 首歌曲'+(total?'　·　'+time(total):'')+
-      (offline?' · '+offline+' 首离线':'')+(external?' · '+external+' 首 NCM':'')
+    const year=detail?.year?detail.year+' 年 · ':''
+    byId('summary').textContent=year+rows.length+(detail?' 首本地歌曲':' 首歌曲')+(total?' · '+time(total):'')+
+      (offline?' · '+offline+' 首离线':'')+(external?' · '+external+' 首格式不支持':'')
     const img=byId<HTMLImageElement>('collectionCover')
-    img.src=cover(rows[0]??demos[0]) ?? cover(demos[0])!
-    img.dataset.cover=rows[0]?.id??'tide'
+    const first=detail?.tracks[0]??rows[0]??demos[0]
+    pictures.bind(img,first,albums.of(first),true)
     button('playAll').disabled=!rows.some(playable)
+    pictures.release(byId('songs'))
     byId('songs').replaceChildren(...rows.map((entry,i)=>line(entry,i,rows)))
     byId('songs').classList.toggle('selecting',selecting)
     const empty=byId('empty')
@@ -327,12 +382,14 @@ export function makeQueue(
     batchBar()
   }
   function drawQueue() {
+    pictures.release(byId('tracks'))
     const rows=resolve(order.ids)
     byId('tracks').replaceChildren(...rows.map((e,i)=>line(e,i,rows,true)))
   }
   function show(viewName:View) {
     search.value='';selecting=false;checked.clear();view=viewName
-    document.querySelector('main')!.scrollTop=0
+    if(view!=='album')origin=album=undefined
+    main.scrollTop=table.scrollTop=0
     render()
   }
   async function add(items:Entry[],kind:'add'|'native'|'folder',refresh=false) {
@@ -388,9 +445,8 @@ export function makeQueue(
     }
     snapshot()
   }
-  function updated(entry:Entry,picture:string) {
-    for(const id of images.keys()) if (!demos.some(d=>d.id===id)) images.delete(id)
-    images.set(entry.id,picture);render();snapshot()
+  function updated() {
+    render();snapshot()
   }
   function step(amount:number,random=context().mode==='shuffle') {
     const before=order.snapshot(),e=current()
@@ -436,6 +492,7 @@ export function makeQueue(
   })
   button('like').onclick=()=>{const e=current();if (e)toggleLike(e)}
   button('queue').onclick=()=>{drawQueue();drawer.showModal()}
+  drawer.addEventListener('close',()=>pictures.release(byId('tracks')))
   button('close').onclick=()=>drawer.close()
   drawer.onclick=e=>{
     const rect=drawer.getBoundingClientRect()
@@ -482,5 +539,5 @@ export function makeQueue(
   setInterval(()=>{if(started && isPlaying())snapshot()},5000)
   document.addEventListener('visibilitychange',()=>{if(started)snapshot()})
   window.addEventListener('pagehide',()=>{if(started)snapshot()})
-  return {step,start,rememberPlayed,updated,cover,snapshot}
+  return {step,start,rememberPlayed,updated,cover,snapshot,backToList}
 }

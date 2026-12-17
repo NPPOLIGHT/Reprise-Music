@@ -2,7 +2,6 @@ import { forMode, type Mode, type Region } from './loop.ts'
 import { Transport } from './transport.ts'
 import { active, profile, saveProfile, type Profile } from './profiles.ts'
 import { loadTrack, type Entry, type Track } from './loader.ts'
-import { jacket } from './art.ts'
 import { customEditor } from './custom.ts'
 import { makeQueue } from './queue.ts'
 import { recommend, type Suggestion } from './automatic.ts'
@@ -20,6 +19,8 @@ type PlaybackMode=Mode|'list'|'shuffle'
 let current:Entry|undefined
 let track:Track|undefined
 let pending:AbortController|undefined
+let playingSource:AbortController|undefined
+let waitingToEdit:Track|undefined
 let mode:PlaybackMode='body'
 let automatic:Suggestion
 let custom:Region|undefined
@@ -102,11 +103,7 @@ function setCover(entry:Entry,info:Track) {
     artworkURL=URL.createObjectURL(info.info.cover)
     src=artworkURL
   }
-  if (!src) {
-    const canvas=document.createElement('canvas')
-    jacket(canvas,info.key || entry.name)
-    src=canvas.toDataURL('image/jpeg',.9)
-  }
+  if (!src) src=queue.cover(entry)
   for (const id of ['miniArt','editArt','discArt']) {
     const img=byId<HTMLImageElement>(id)
     img.src=src
@@ -119,7 +116,7 @@ function setCover(entry:Entry,info:Track) {
     }
   }
   document.querySelector<HTMLElement>('.backdrop')!.style.backgroundImage='url("'+src+'")'
-  queue.updated(entry,src)
+  queue.updated()
 }
 function describe(entry:Entry,loaded:Track) {
   const {info,data}=loaded
@@ -136,7 +133,7 @@ function describe(entry:Entry,loaded:Track) {
   byId('album').textContent=album
   document.title=title+' · 余韵 Reprise'
   const rate=info.sourceRate ?? data.sampleRate
-  byId('spec').textContent=[entry.kind,rate/1000+' kHz',data.numberOfChannels===2?'立体声':
+  byId('spec').textContent=[entry.codec?'NCM · '+entry.codec:entry.kind,rate/1000+' kHz',data.numberOfChannels===2?'立体声':
     data.numberOfChannels===1?'单声道':data.numberOfChannels+' 声道'].join('   ·   ')
   byId('duration').textContent=time(data.duration)
   sound.set(info)
@@ -155,6 +152,7 @@ async function openTrack(entry:Entry,play:boolean) {
   if (play && ctx.state!=='running') void ctx.resume().catch(()=>message('音频设备不可用。'))
   pending?.abort()
   pending=undefined
+  waitingToEdit=undefined
   clearTimeout(noticeTimer)
   byId('loading').hidden=true
   if (current===entry && track && entry.key===track.key) {
@@ -173,12 +171,14 @@ async function openTrack(entry:Entry,play:boolean) {
   dock.inert=true
   noticeTimer=window.setTimeout(()=>{byId('loading').hidden=false},420)
   try {
-    const loaded=await loadTrack(entry,ctx,controller.signal)
+    const loaded=await loadTrack(entry,ctx,controller.signal,play)
     if (controller.signal.aborted) {
       if('dispose' in loaded.data) loaded.data.dispose()
       return false
     }
     const suggested=recommend(loaded)
+    playingSource?.abort()
+    playingSource=controller
     entry.key=loaded.key
     current=entry
     track=loaded
@@ -188,6 +188,14 @@ async function openTrack(entry:Entry,play:boolean) {
     describe(entry,loaded)
     if (play && generation===stoppedGeneration) transport.play()
     else refreshPlayback()
+    if(loaded.review)void loaded.review.then(()=>{
+      loaded.review=undefined
+      if(track!==loaded || controller.signal.aborted)return
+      automatic=recommend(loaded)
+      if(mode==='body' && !custom && !sleep.finishing() && !editor.isOpen())
+        transport.adoptAutomatic(automatic.points)
+      paintMode()
+    })
     return true
   } catch (e) {
     if (controller.signal.aborted) return false
@@ -300,14 +308,26 @@ function goBack() {
   else if (editor.isOpen()) editor.close()
   else if (drawer.open) drawer.close()
   else if (!byId('detail').hidden) expand(false)
-  else return false
+  else return queue.backToList()
   return true
 }
 Object.assign(window,{repriseBack:goBack, pauseReprise:()=>transport.pause(),
   repriseClose:async()=>{transport.pause();await stats.flush();mobile.stopped(true)}})
 button('expand').onclick=()=>expand(true)
 button('collapse').onclick=()=>expand(false)
-button('customize').onclick=()=>{ if (track && !pending) editor.open(track,automatic,custom) }
+button('customize').onclick=async()=>{
+  if(!track || pending || waitingToEdit)return
+  const song=track
+  if(song.review) {
+    waitingToEdit=song
+    byId('loading').hidden=false
+    await song.review
+    if(waitingToEdit!==song)return
+    byId('loading').hidden=true
+    waitingToEdit=undefined
+  }
+  if(track===song && !pending && !document.querySelector('dialog[open]'))editor.open(song,automatic,custom)
+}
 button('play').onclick=togglePlay
 button('prev').onclick=()=>queue.step(-1,mode==='shuffle')
 button('next').onclick=()=>queue.step(1,mode==='shuffle')

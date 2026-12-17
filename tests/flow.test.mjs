@@ -47,12 +47,15 @@ test('a rapid reversal continues from the visible frame and a beat speeds the ri
   assert.equal(motion.speed,1)
 })
 
-test('M3U8 retains external-only NCM references, ordinary playback skips them',()=>{
+test('M3U8 retains an unrecognised NCM, indexed NCM tracks remain playable',()=>{
   const entries=portableEntries([new File(['sample'],'one.flac'),new File(['test'],'two.NCM'),new File(['sample'],'three.mp3')])
   entries.forEach((e,i)=>e.key='reprise.v1.'+String(i).repeat(64))
   assert.equal(entries.length,3)
   assert.equal(externalOnly(entries[1]),true)
   assert.deepEqual(entries.filter(playable).map(e=>e.filename),['one.flac','three.mp3'])
   assert.deepEqual(parseM3u(m3uText(entries),entries).ids,entries.map(e=>e.key))
+  entries[1].codec='FLAC'
+  assert.equal(playable(entries[1]),true)
+  assert.deepEqual(entries.filter(playable),entries)
   assert.equal(playable({...entries[2],missing:true}),false)
 })

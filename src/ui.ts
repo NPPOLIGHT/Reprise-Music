@@ -3,7 +3,7 @@ import {
   SkipBack, SkipForward, RotateCcw, RotateCw, Play, Pause, Volume1, Volume2, VolumeX, ScanLine,
   Repeat, Headphones, LocateFixed, Plus, Minus, SlidersHorizontal, HardDrive, Undo2, X,
   FileMusic, Check, AudioLines, CircleStop, ListEnd, Clock3, Heart, Disc3,
-  Search, Library, ChevronUp, Folder, Shuffle, ListRestart, FolderOpen
+  Search, Library, ChevronUp, Folder, Shuffle, ListRestart, FolderOpen, ArrowLeft
 } from 'lucide'
 
 const icons = {
@@ -13,7 +13,7 @@ const icons = {
   plus:Plus, minus:Minus, fade:SlidersHorizontal, disk:HardDrive, undo:Undo2, close:X,
   file:FileMusic, check:Check, now:AudioLines, stop:CircleStop, end:ListEnd,
   history:Clock3,heart:Heart,disc:Disc3,search:Search,library:Library,up:ChevronUp,
-  folder:Folder,shuffle:Shuffle,nextList:ListRestart,openFolder:FolderOpen
+  folder:Folder,shuffle:Shuffle,nextList:ListRestart,openFolder:FolderOpen,return:ArrowLeft
 }
 export function icon(name:keyof typeof icons) {
   return createElement(icons[name],{'aria-hidden':'true'})

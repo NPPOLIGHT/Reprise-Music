@@ -1,15 +1,17 @@
 import {openDB,type DBSchema} from 'idb'
 import type {Entry} from './loader.ts'
-import {metadata} from './tracks.ts'
-import {fingerprint,tagSource} from './file-access.ts'
+import {inspectFile} from './media.ts'
+import {InvalidNcm} from './ncm.ts'
+import {fingerprint} from './file-access.ts'
 import {libraryFiles,hosted,type Registered} from './native.ts'
 
-type Snapshot = Omit<Entry,'file'|'lyricFile'>
+type Snapshot = Omit<Entry,'file'|'lyricFile'|'coverFile'>
+const TAG_VERSION=2
 interface LibraryDB extends DBSchema { tracks:{key:string;value:Snapshot} }
 export const ref=(e:Entry)=>e.key??e.id
-// External-only references are retained in playlists, but never decoded or
-// put in the automatic playback queue.
-export const externalOnly=(e:Entry)=>e.kind==='NCM'
+// Only unrecognised wrappers stay out of playback. Their original references
+// remain useful in exported lists, and can be reconnected later.
+export const externalOnly=(e:Entry)=>e.kind==='NCM' && !e.codec
 export const playable=(e:Entry)=>!e.missing && !externalOnly(e)
 const audio=/\.(mp3|flac|wav|oga|ogg|opus|m4a|aac|ncm)$/i
 export const clean=(s:string)=>s.normalize('NFC').replace(/\\/g,'/').toLocaleLowerCase()
@@ -20,19 +22,23 @@ export function statsText(s:Manifest) {
     ' · 离线 '+s.offline+(s.failed?' · 失败 '+s.failed:'')
 }
 export function portableEntries(items:File[]):Entry[] {
-  const links=new Map<string,File>()
+  const links=new Map<string,File>(),art=new Map<string,File>()
   const path=(f:File)=>f.webkitRelativePath||f.name
-  for(const f of items) if (/\.lrc$/i.test(f.name)) links.set(stem(path(f)),f)
+  for(const f of items) {
+    if (/\.lrc$/i.test(f.name)) links.set(stem(path(f)),f)
+    if (/\.(jpe?g|png|webp)$/i.test(f.name)) art.set(stem(path(f)),f)
+  }
   return items.filter(f=>audio.test(f.name) || f.type.startsWith('audio/')).map(f=>({
     id:'web:'+path(f),name:f.name.replace(/\.[^.]+$/,''),filename:f.name,
     size:f.size,file:f,path:path(f),root:f.webkitRelativePath?.split('/')[0]||'',
-    kind:f.name.split('.').pop()?.toUpperCase(),modified:f.lastModified,lyricFile:links.get(stem(path(f)))
+    kind:f.name.split('.').pop()?.toUpperCase(),modified:f.lastModified,lyricFile:links.get(stem(path(f))),
+    coverFile:art.get(stem(path(f)))
   }))
 }
 export function registered(items:Registered[]):Entry[] {
   return items.filter(e=>/^[0-9a-f]{64}$/.test(e.id) && audio.test(e.name)).map(e=>({
     id:e.id,localRef:e.id,size:e.size,modified:e.modified,filename:e.name,name:e.name.replace(/\.[^.]+$/,''),
-    path:e.path||e.name,root:e.root,kind:e.name.split('.').pop()?.toUpperCase(),lyricRef:!!e.lyrics
+    path:e.path||e.name,root:e.root,kind:e.name.split('.').pop()?.toUpperCase(),lyricRef:!!e.lyrics,coverRef:e.cover
   }))
 }
 export function unchanged(here:Entry,there:Entry) {
@@ -92,23 +98,29 @@ export class Catalog {
       else if (this.hidden.has(incoming.id)) continue
       const old=previous.get(incoming.id)
       let found:Entry
-      if(old && !force && unchanged(old,incoming) && (incoming.localRef || mode==='folder')) {
-        found={...incoming,key:old.key,name:old.name,album:old.album,artist:old.artist,
-          seconds:old.seconds,rate:old.rate,missing:false}
+      const same=old && !force && unchanged(old,incoming) && (incoming.localRef || mode==='folder')
+      if(same && old.tagVersion===TAG_VERSION) {
+        found={...old,...incoming,name:old.name,missing:false}
         if (old.missing) report.reconnected++
         else report.unchanged++
-        if(old.missing||old.path!==incoming.path||old.lyricRef!==incoming.lyricRef) modified.push(found)
+        if(old.missing||old.path!==incoming.path||old.lyricRef!==incoming.lyricRef||old.coverRef!==incoming.coverRef) modified.push(found)
       } else {
         try {
-          const digest=await fingerprint(incoming,signal)
-          const split=incoming.name.indexOf(' - ')
-          const m=externalOnly(incoming)
-            ? {title:incoming.name.slice(split<0?0:split+3),artist:split<0?undefined:incoming.name.slice(0,split),
-               album:undefined,duration:undefined,sourceRate:undefined}
-            : await metadata(tagSource(incoming,signal))
+          // Older snapshots only recorded NCM filenames. Refresh their tags
+          // once, reusing the original digest so playlists and edits survive.
+          const digest=same?old.key!:await fingerprint(incoming,signal)
+          const media=await inspectFile(incoming,false,signal).catch(err=>{
+            if(err instanceof InvalidNcm)return
+            throw err
+          })
           signal.throwIfAborted()
-          found={...incoming,key:digest,name:m.title||incoming.name,artist:m.artist,album:m.album,
-            seconds:m.duration,rate:m.sourceRate,missing:false}
+          const split=incoming.name.indexOf(' - ')
+          const m=media?.info
+          found={...incoming,key:digest,name:m?.title||(!media&&split>=0?incoming.name.slice(split+3):incoming.name),
+            artist:m?.artist??(!media&&split>=0?incoming.name.slice(0,split):undefined),album:m?.album,
+            albumArtist:m?.albumArtist,year:m?.year,release:m?.release,discNumber:m?.discNumber,
+            trackNumber:m?.trackNumber,tagVersion:TAG_VERSION,codec:media?.codec,
+            seconds:m?.duration,rate:m?.sourceRate,missing:false}
           if(old) report.updated++
           else if(was.has(digest)) report.reconnected++
           else report.added++
@@ -138,7 +150,7 @@ export class Catalog {
       try {
         const tx=conn.transaction('tracks','readwrite')
         for(const e of modified) {
-          const {file,lyricFile,...row}=e
+          const {file,lyricFile,coverFile,...row}=e
           void tx.store.put(row)
         }
         await tx.done
