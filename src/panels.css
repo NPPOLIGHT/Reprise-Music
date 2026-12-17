@@ -1,0 +1,98 @@
+.panelButton {color:var(--tone);border-radius:50%}
+[data-theme=prism] .quick .panelButton {color:var(--ink)}
+[data-theme=prism] .quick .icon:hover,[data-theme=prism] .themePicker:hover {background:var(--glass)}
+[data-theme=prism] .quick .icon svg,[data-theme=prism] #dock .icon svg {filter:none}
+.toolbox[open] {inset:0;margin:auto;overflow:auto;width:min(465px,93vw);height:max-content;max-height:93dvh;padding:20px 25px 25px;display:block;border-radius:18px;background:var(--panel);animation:enter .21s ease-out}
+.toolbox .dialogTitle {margin-bottom:18px}
+.toolbox .panelBody {display:flex;flex-direction:column;gap:18px;font-size:14px}
+.toolbox h3 {margin:0;font-size:16px;font-weight:600}
+.toolbox select,.toolbox input:not([type=checkbox]) {background:var(--control);border:1px solid var(--line);border-radius:8px;min-height:38px;padding:6px 10px}
+.toolbox select option {background:var(--panel)}
+.toolbox .check {display:flex;align-items:center;gap:8px;cursor:pointer;}
+.toolbox input[type=checkbox] {width:17px;height:17px;margin:0;accent-color:var(--red)}
+.toolbox input[type=number] {width:94px;font-size:23px;text-align:center;font-variant-numeric:tabular-nums;cursor:text;}
+.toolbox input[type=time] {font-size:20px}
+.toolbox .fine,#statNote {font-size:12px;color:var(--tone)}
+.timerSwitch,.presets,.clockInputs,.formLine,#atPane label,.statsHead,.totals,.toolsFoot {display:flex;align-items:center;justify-content:space-between;gap:9px}
+.timerSwitch {padding:4px;background:var(--control);border:1px solid var(--line);border-radius:10px;gap:4px;}
+.timerSwitch button {flex:1;height:36px;font-size:14px;}
+.timerSwitch button[aria-pressed=true] {background:var(--ink);color:var(--panel)}
+#timerStatus {font-size:19px;font-weight:550;color:var(--ink);font-variant-numeric:tabular-nums}
+.clockInputs {justify-content:center;gap:18px;margin:5px 0 20px;}
+.clockInputs label {white-space:nowrap;display:flex;align-items:center;gap:8px}
+.presets {gap:6px}
+.presets button {height:37px;border:1px solid var(--line);background:var(--control);flex:1;font-size:13px}
+.presets button:hover {color:var(--red)}
+.toolsFoot {justify-content:flex-end;border-top:1px solid var(--line);padding-top:19px;gap:12px}
+#atNote {display:block;text-align:right;margin-top:7px;color:var(--tone)}
+#timer {position:relative;flex:none;pointer-events:auto}
+#timer.armed {color:var(--red)}
+#timer.armed svg {fill:color-mix(in srgb,var(--red) 22%,transparent)}
+#statsPanel {width:min(575px,93vw)}
+.statsHead label {display:flex;align-items:center;gap:10px}
+.totals {border-block:1px solid var(--line);padding:20px 0}
+.totals strong,.totals small {display:block;}
+.totals strong {font-size:19px;margin-top:6px;font-weight:600;font-variant-numeric:tabular-nums}
+.totals small,#ranking small {font-size:12px;color:var(--tone)}
+#ranking {padding:0;margin:0;max-height:36dvh;overflow:auto;scrollbar-width:thin}
+#ranking li {position:relative;display:grid;grid-template-columns:26px 1fr auto;gap:12px;align-items:center;padding:11px 7px 15px;}
+#ranking li>div {min-width:0}
+#ranking strong,#ranking small {display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#ranking strong {font-size:15px;margin-bottom:5px;font-weight:550}
+#ranking li:after {content:'';height:2px;width:var(--duration,0);background:var(--red);opacity:.67;position:absolute;bottom:3px;}
+#ranking .noStats {display:block;font-size:14px;color:var(--tone);padding:16px 8px;}
+#ranking span {font-variant-numeric:tabular-nums;font-size:13px}
+#stats,#audio {flex:none;width:36px;height:36px}
+[data-theme=prism] :is(#stats,#timer,#audio,.themePicker) {background:var(--glass);box-shadow:none}
+[data-theme=prism] .toolbox[open] {background:linear-gradient(145deg,#181d32fa,#0c1021fc);border:1px solid #ffffff21}
+[data-theme=prism] :is(.toolbox button,.toolbox select) {color:var(--ink)}
+[data-theme=prism] .timerSwitch button[aria-pressed=true] {color:var(--red);background:#10172d;box-shadow:inset 0 0 0 1px #59bcdf69}
+[data-theme=prism] .quick .icon:hover {color:var(--red)}
+[data-theme=paper] .toolbox {border-radius:3px}
+[data-theme=night] .toolbox .red {background:var(--red);color:var(--bg)}
+[data-theme=night] .quick button {color:var(--ink)}
+[data-theme=lines] .toolbox {border-radius:0;border:1px solid #212221}
+[data-theme=lines] .toolbox .button.red {color:#fff;background:#161a19}
+@media(min-width:746px) and (max-width:1110px) {
+ .volume .range {display:none}
+ .extra{gap:7px}
+ #customize{padding:0 11px;}
+}
+@media(max-width:745px) {
+ .expanded #dock #timer {display:flex;position:absolute;right:2vw;top:0;width:38px;height:38px;pointer-events:auto;}
+ [data-theme=night] .expanded #dock #timer {right:calc(2vw + 50px)}
+ [data-theme=prism] .quick {gap:8px}
+ [data-theme=prism] :is(#stats,#audio,.themePicker) {height:32px;width:32px}
+ .toolbox[open] {inset:auto 0 0;width:100%;max-width:none;max-height:92dvh;padding:19px 21px 28px;border-radius:20px 20px 0 0}
+ #statsPanel {width:100%}
+ .totals strong {font-size:16px}
+ .toolbox .panelBody {gap:17px}
+ .statsHead label {gap:6px}
+ .clockInputs input[type=number]{width:80px}
+ .presets button {font-size:12px;}
+ .toolbox .check {font-size:14px}
+ #ranking li {padding:10px 0 14px;gap:7px}
+}
+@media(max-width:430px){
+ .toolbar:has(#audio) .brand b {display:none}
+ .toolbar .search {padding:0 9px}
+ .toolbar #find {font-size:12px}
+}
+@media(max-width:365px) {
+ .toolbox[open] {padding-inline:14px}
+ .totals strong {font-size:14px}
+ .statsHead label {font-size:12px}
+ .statsHead select {padding-inline:5px}
+ .presets{gap:3px}
+}
+
+/* Edge glints can travel outside their button without shifting a scroll area. */
+[data-theme=prism] :is(aside,main,dialog,#custom) {overflow-x:hidden}
+[data-theme=prism] aside {scrollbar-width:thin}
+[data-theme=prism] .table .song.current {background:#18191ccf}
+@media(min-width:930px) and (max-width:1110px){
+ .extra .volume .range {display:block;width:56px}
+}
+@media(max-width:745px) {
+ .expanded #dock .extra #timer {pointer-events:auto}
+}

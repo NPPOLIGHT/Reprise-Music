@@ -1,0 +1,104 @@
+#looks .panelBody {gap:12px}
+#looks .panelBody>label output {float:right;color:var(--red);font-variant-numeric:tabular-nums}
+#looks .panelBody .range {display:block;margin-top:4px}
+#looks #schedule .formLine {gap:6px;justify-content:space-between;margin:6px 0}
+#looks #schedule input[type=time] {font-size:14px;padding:5px;width:45%}
+#looks #schedule select {min-width:76px;width:32%}
+#looks:has(#autoTheme:checked) #theme {opacity:.6}
+#looks[open] {overflow:auto;max-height:calc(100dvh - 100px)}
+#looks[open] .dialogTitle {margin-bottom:12px}
+#landscape {opacity:var(--scenery,1)}
+#starlight {filter:opacity(var(--scenery,1))}
+html[data-theme=prism] body #landscape {opacity:calc(var(--scenery,1)*var(--dust,.78))}
+html[data-theme=prism] body {background:#030305}
+html:is([data-power=low],[data-motion="0"]) :is(*,*:before,*:after) {animation:none!important;transition:none!important}
+html:is([data-power=low],[data-motion="0"]) *::after,html:is([data-power=low],[data-motion="0"]) *::before {animation:none!important;transition:none!important}
+html[data-power=low] * {backdrop-filter:none!important}
+html[data-power=low] .backdrop {display:none}
+html[data-power=low] #detail {background-color:var(--bg)}
+html[data-power=low][data-theme=classic] #detail {background:#29323c}
+#currentLine {max-width:100%;display:block;margin-top:20px;font-size:16px;line-height:1.65;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:400;color:inherit;opacity:.87}
+#currentLine:hover {opacity:1}
+#lyricLines {position:relative;max-height:44dvh;min-height:70px;overflow:auto;scrollbar-width:thin;line-height:1.75;color:var(--tone)}
+#lyricLines .line {text-align:left;display:block;width:100%;white-space:normal;word-break:break-word;line-height:1.6;padding:9px 6px;font-size:15px}
+#lyricLines .sung {font-weight:650;color:var(--red);font-size:17px;background:var(--control)}
+#lyricLines .line:disabled {opacity:1}
+#shiftControls label {white-space:nowrap}
+#shiftControls #lyricOffset {width:80px;font-size:14px}
+#shiftControls .button {font-size:13px;padding:0 9px;}
+#lyricActions {flex-wrap:wrap}
+#lyricActions button {flex:auto;min-height:37px}
+#effects .panelBody {gap:13px;}
+.eqFields {display:grid;gap:11px;margin:9px 0}
+.eqFields label {display:grid;grid-template-columns:78px 1fr 32px;gap:9px;align-items:center}
+.eqFields input {accent-color:var(--red)}
+.eqFields output {text-align:right;font-variant-numeric:tabular-nums;}
+#outputDevice {max-width:60%}
+#flat {color:var(--red)}
+#appearance {aspect-ratio:1}
+#statsPanel .panelBody {gap:12px}
+#statsPanel #period {font-size:13px}
+#statsPanel .dateRange {display:flex;align-items:center;gap:10px;margin-bottom:12px}
+#statsPanel .dateRange input {min-width:0;flex:1}
+#calendar summary {cursor:pointer;font-weight:550}
+#calendar .formLine {margin-top:8px;}
+#calendar .formLine button {font-size:12px;padding:6px 12px}
+#calendarGrid {display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin-top:11px}
+#calendarGrid>* {height:30px;display:grid;place-items:center;font-size:13px}
+#calendarGrid small {color:var(--dim)}
+#calendarGrid button {background:color-mix(in srgb,var(--red) var(--presence,0%),var(--control));}
+#calendarGrid button.picked {outline:1px solid var(--red)}
+#statClear {color:#ce583d}
+#statsPanel .toolsFoot {padding-top:12px}
+#rankBy {font-size:14px}
+#statsPanel .totals {padding:12px 0}
+#songMenu .panelBody .button {justify-content:flex-start}
+#navLists:not(.active) {background:none;box-shadow:none;}
+#navLists:not(.active):before,#navLists:not(.active):after {display:none}
+#blindTest #issues label {cursor:pointer}
+#issues input {margin:0}
+@media(max-width:745px){
+  .toolbar .quick #stats {display:flex}
+  #moreTools {height:32px;width:32px}
+  .toolbar .quick {gap:6px!important}
+  .toolbar #find {text-overflow:ellipsis}
+  #currentLine {font-size:13px;margin-top:6px;line-height:1.6}
+  #shiftControls {display:grid;grid-template-columns:1fr 1fr;}
+  #shiftControls label {grid-row:1;grid-column:1/-1;justify-self:center}
+  #statsPanel .dateRange input {font-size:12px;padding:4px 2px}
+  #statsPanel .toolsFoot .button {font-size:13px;padding:0 9px}
+  #looks[open] {max-height:92dvh}
+  #lyricsPanel #lyricSource {font-size:13px;word-break:break-word}
+  [data-theme=night] .record {width:min(80vw,calc(100dvh - 457px),411px)}
+}
+@media(max-width:360px){
+  .toolbar .brand {display:none}
+  #library .tabs button {font-size:12px}
+  .toolbar .quick {gap:4px!important}
+  .toolbar .search {height:32px}
+  #custom .actions .button {padding:0 4px;font-size:12px}
+}
+
+.toolbox[open] input[type=range].range {
+  appearance:none;min-height:25px;height:25px;padding:0;border:0;
+  background:linear-gradient(to right,var(--red) var(--level),var(--rail,#8884) var(--level)) center/100% 4px no-repeat;
+}
+#blindHistory {font-size:13px;color:var(--tone)}
+#blindHistory summary {cursor:pointer}
+#blindHistory>div {max-height:150px;overflow:auto;margin-top:10px}
+#blindHistory p {padding:7px 0;border-bottom:1px solid var(--line)}
+#appearance:hover {color:var(--red)}
+html[data-theme=prism] #libraryTools .actionsGrid .button:not(:hover)::before {opacity:.32}
+html[data-theme=prism] #libraryTools .actionsGrid .button {border-radius:11px}
+#songMenu,#manageLists,#choosePlaylist {overflow-wrap:anywhere}
+#choosePlaylist button {white-space:normal;overflow-wrap:anywhere}
+#moreNow:hover {color:inherit;background:#80808033}
+#lyricsPanel .line:not(.sung) {opacity:.8;color:var(--ink)}
+#lyricsPanel .line.sung {opacity:1;}
+
+#importPreview #conflicts {max-height:min(33dvh,310px);overflow:auto}
+#conflicts details {padding:9px 0;border-block:1px solid var(--line);overflow-wrap:anywhere}
+#conflicts details+details {border-top:0}
+#conflicts summary {cursor:pointer;color:var(--red);font-size:14px}
+#conflicts details p {white-space:pre-line;font-variant-numeric:tabular-nums;margin:7px 0;line-height:1.65}
+#conflicts select {max-width:100%;font-size:13px}

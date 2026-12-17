@@ -1,0 +1,154 @@
+/* All themes share the playback graph, queue, and editor. */
+img[data-cover] {filter:none}
+html[data-theme="night"] {
+  color-scheme:dark;--ink:#f1f5f6;--tone:#9faebb;--dim:#91a3b1;--red:#73dfc7;--bg:#10171e;
+  --line:#ffffff16;--control:#ffffff09;--panel:#17222b;--rail:#ffffff22;
+}
+[data-theme=night] body {background:radial-gradient(ellipse at 17% 23%,#273e50 0,transparent 55%),#0e151c}
+[data-theme=night] :is(button:hover,.brand small,.song,.songButton,#open,#close,#mute,.tabs button.active,.pin,.label label,.stepper button) {color:var(--ink)}
+[data-theme=night] :is(.brand svg,.button.red,#play,.icon.play,.actions .active,.mark span) {background:var(--red);color:#082b29}
+[data-theme=night] :is(.button.red:hover,#play:hover,.icon.play:hover){background:#a3f4e2;color:#072b26}
+[data-theme=night] :is(.button,#play) {border-color:var(--line)}
+[data-theme=night] :is(.songButton,.song .icon):hover {color:var(--red)}
+[data-theme=night] :is(.search,.song:hover,aside nav button:hover,.choice) {background:#ffffff09}
+[data-theme=night] .search {border:1px solid var(--line);background:#101b2477}
+[data-theme=night] .toolbar {background:transparent}
+[data-theme=night] :is(aside,#dock) {background:#0c121bbb;border-color:var(--line)}
+[data-theme=night] .song.current,[data-theme=night] aside nav button.active {background:#69e3bc12;color:var(--red)}
+[data-theme=night] :is(.song.current .songButton,.song.current .order,.song .icon.isLiked,.mode,.label b,.listen,.pin:hover,#reset:hover) {color:var(--red)}
+[data-theme=night] :is(.clock,.pcTime,.pcArtist,.pcAlbum,aside nav button,.choice) {color:var(--tone)}
+[data-theme=night] .button.listen,[data-theme=night] .label b {background:#79d3be14;border-color:#79d3be4f}
+[data-theme=night] .stepper:focus-within {border-color:var(--red)}
+[data-theme=night] dialog {background:var(--panel)}
+[data-theme=night] #tracks .current {background:#73dabb0c;color:var(--red)}
+[data-theme=night] #shade {background:#66d5bf0b}
+[data-theme=night] #cursor,[data-theme=night] #cursor:after {background:#fff}
+[data-theme=night] #detail {background:#101720;}
+[data-theme=night] .expanded #dock {background:transparent}
+[data-theme=night] .expanded .timeline .range {--red: #73dfc7}
+[data-theme=night] .expanded #customize {color:#e2f7f6;border-color:#ffffff43;}
+[data-theme=night] .arm,[data-theme=night] .sleeve span {display:none}
+[data-theme=night] .vinyl {border:none;box-shadow:0 24px 76px #0006,0 2px 6px #ffffff1a;background:none;border-radius:18px}
+[data-theme=night] .vinyl img {border-radius:18px;border:0;animation:none;width:100%;height:100%}
+[data-theme=night] .detailInfo p {color:#e0eeedc9}
+[data-theme=night] .backdrop {filter:blur(80px) brightness(.48)}
+@media(min-width:746px){
+  [data-theme=night] #library {grid-template-columns:128px minmax(0,1fr)}
+  [data-theme=night] aside {padding:0 12px;}
+  [data-theme=night] aside nav button {flex-direction:column;padding:0;height:75px;font-size:13px;gap:7px;margin:7px 0}
+  [data-theme=night] aside nav button svg {width:22px;height:22px}
+  [data-theme=night] aside nav small {display:none}
+  [data-theme=night] aside nav {margin-top:5vh}
+  [data-theme=night] .brand {flex-direction:column;justify-content:center;gap:6px;margin-top:13px}
+  [data-theme=night] .brand b {display:none}
+  [data-theme=night] .brand small {font-size:10px;letter-spacing:.19em;color:var(--tone)}
+  [data-theme=night] main {display:grid;grid-template-columns:minmax(215px,34%) minmax(0,1fr);grid-template-rows:86px minmax(0,1fr);gap:2vh clamp(27px,4.7vw,76px);padding-bottom:26px}
+  [data-theme=night] .toolbar {grid-column:1/-1;height:86px}
+  [data-theme=night] .collection {grid-column:1;align-self:center;flex-direction:column;align-items:flex-start;gap:24px;padding:0}
+  [data-theme=night] .sleeve {width:min(100%,max(200px,calc(100dvh - 395px)))}
+  [data-theme=night] .sleeve img {box-shadow:0 16px 48px #0005;border-radius:18px;}
+  [data-theme=night] .about {width:100%;display:grid;grid-template-columns:1fr auto;align-items:center;gap:3px 10px}
+  [data-theme=night] .about p {margin:0;font-size:13px}
+  [data-theme=night] .about h1 {font-size:clamp(23px,2.1vw,30px)}
+  [data-theme=night] #playAll {height:44px;width:44px;grid-column:2;grid-row:1/3;padding:0;gap:0;font-size:0;border-radius:50%}
+  [data-theme=night] .table {grid-column:2;min-width:0;overflow:auto;max-height:100%;align-self:center;scrollbar-width:thin}
+  [data-theme=night] :is(.th,.song) {grid-template-columns:26px minmax(0,1fr) 57px 35px;padding:0 13px;gap:10px}
+  [data-theme=night] :is(.local .th,.song.removable) {grid-template-columns:24px minmax(0,1fr) 55px 32px 29px}
+  [data-theme=night] .song {height:80px}
+  [data-theme=night] :is(.pcArtist,.pcAlbum) {display:none}
+  [data-theme=night] .trackData small {display:block;font-size:12px;margin-top:5px;color:var(--tone)}
+  [data-theme=night] .songButton img {width:49px;height:49px}
+  [data-theme=night] .th {margin-bottom:9px}
+  [data-theme=night] .songButton {font-size:16px;}
+  [data-theme=night] .order {font-size:12px;}
+}
+@media(max-width:745px){
+  [data-theme=night] .detailInner {flex-direction:column;justify-content:center;gap:30px;padding:10vh 0 0;}
+  [data-theme=night] .record {width:min(80vw,calc(100dvh - 426px),411px);margin:0}
+  [data-theme=night] .detailInfo {text-align:left;width:80vw;max-width:80vw}
+  [data-theme=night] .detailInfo h1 {font-size:28px;}
+  [data-theme=night] .detailInfo p {font-size:15px;}
+  [data-theme=night] .expanded .summary {right:10vw;left:auto}
+  [data-theme=night] .expanded #dock .extra {justify-content:flex-start;padding-left:3vw}
+  [data-theme=night] .toolbar {background:#1a2a36}
+  [data-theme=night] .collection {gap:21px}
+}
+html[data-theme=paper] {
+ --ink:#2c302b;--tone:#747269;--dim:#827e70;--red:#bd4b26;--bg:#f5f0e5;
+ --control:#8f76560d;--panel:#faf6ed;--line:#65553824;--rail:#74685842;
+ --book:Georgia,"Songti SC","STSong","SimSun",serif;
+}
+[data-theme=paper] .brand svg {background:transparent;color:var(--red);padding:0}
+[data-theme=paper] :is(.brand b,h1,h2,.miniText strong,.trackData span){font-family:var(--book);font-weight:700}
+[data-theme=paper] .brand small {color:#706756;letter-spacing:.16em}
+[data-theme=paper] :is(.toolbar,aside,main) {background:var(--bg)}
+[data-theme=paper] :is(.button,.search,.song,.choice,.stepper,dialog,#custom,.icon:not(.play),.tile,.songButton img) {border-radius:4px}
+[data-theme=paper] .button:not(.red) {border-color:#584c3838}
+[data-theme=paper] :is(.search,.choice,.label b,.button.listen) {background:#82603b0e}
+[data-theme=paper] .label b {color:var(--red)}
+[data-theme=paper] .label label {color:inherit}
+[data-theme=paper] :is(.button.red:hover,#play:hover) {background:#a23c1b}
+[data-theme=paper] .song.current,[data-theme=paper] #tracks .current {background:#aa5f4011}
+[data-theme=paper] dialog {background:var(--panel)}
+[data-theme=paper] #dock {background:#243831;border:0;--tone:#dfdccd;--rail:#ffffff3f;color:#fff9eb;--red:#ff965e}
+[data-theme=paper] #dock #customize {color:#fff9eb;border-color:#f6e9cd66}
+[data-theme=paper] #dock #expand:hover,[data-theme=paper] #dock .icon:hover {color:#fff}
+[data-theme=paper] #dock #play {background:#ff965e;color:#25362f;border:0}
+[data-theme=paper] .expanded #dock {--tone:#534836;--rail:#67523935;background:transparent;color:var(--ink);--red:#bd4b26}
+[data-theme=paper] .expanded #dock #play {background:#bd4b26;color:white}
+[data-theme=paper] .expanded #dock #customize {border-color:#65553860;color:var(--ink)}
+[data-theme=paper] .expanded #customize svg,[data-theme=paper] .expanded #dock .range {--red:#bd4b26;color:#bd4b26}
+[data-theme=paper] .expanded #like:not(.isLiked),[data-theme=paper] .expanded #dock .icon:not(.play):hover {color:var(--ink)}
+[data-theme=paper] #detail {background:var(--bg);color:var(--ink)}
+[data-theme=paper] .detailInfo p,[data-theme=paper] .detailInfo small,[data-theme=paper] #collapse {color:var(--tone)}
+[data-theme=paper] .backdrop,[data-theme=paper] #detail:after,[data-theme=paper] .arm {display:none}
+[data-theme=paper] .vinyl {width:95%;height:95%;top:2.5%;left:23%;box-shadow:2px 4px 7px #2018122b}
+[data-theme=paper] .vinyl img {width:62%;height:62%;animation:none}
+[data-theme=paper] .record:after {content:"";position:absolute;inset:0;background:var(--sleeve) center/cover;box-shadow:0 12px 25px #4f3a2144,0 0 0 1px #0002;transform:rotate(-3deg);border:8px solid #fff9ea}
+[data-theme=paper] .detailInner{gap:11vw;}
+[data-theme=paper] .about p {letter-spacing:.02em}
+@media(min-width:746px) {
+ [data-theme=paper] #library {display:flex;flex-direction:column}
+ [data-theme=paper] aside {flex:none;border-right:none;border-bottom:1px solid var(--line);padding:0 var(--pad);height:77px;align-items:center;flex-direction:row;justify-content:space-between}
+ [data-theme=paper] .brand {height:auto;padding:0}
+ [data-theme=paper] .brand b {font-size:25px}
+ [data-theme=paper] aside nav {display:flex;align-items:center;gap:clamp(16px,2.7vw,42px)}
+ [data-theme=paper] aside nav small,[data-theme=paper] aside nav svg {display:none}
+ [data-theme=paper] aside nav button {height:34px;padding:0;width:auto;border-radius:0;margin:0;font-size:14px;letter-spacing:.06em}
+ [data-theme=paper] aside nav button.active {background:none;color:var(--red);box-shadow:0 2px 0 var(--red)}
+ [data-theme=paper] main {position:relative;width:min(100%,1430px);margin:0 auto;flex:1;display:grid;grid-template-columns:1fr auto;grid-template-rows:auto 1fr;align-content:start;gap:24px 20px;padding-top:clamp(25px,5vh,65px)}
+ [data-theme=paper] .collection {grid-column:1;grid-row:1;padding:0}
+ [data-theme=paper] .toolbar {grid-column:2;grid-row:1;position:static;height:auto;justify-content:flex-end;gap:12px;}
+ [data-theme=paper] .search {width:clamp(145px,17vw,266px);border:1px solid var(--line)}
+ [data-theme=paper] .sleeve,[data-theme=paper] .th {display:none}
+ [data-theme=paper] .about {display:flex;align-items:center;gap:20px;}
+ [data-theme=paper] .about p {display:none;}
+ [data-theme=paper] .about h1 {font-size:clamp(25px,2.6vw,43px);white-space:nowrap;}
+ [data-theme=paper] #playAll {font-size:13px;min-height:34px;padding:0 14px}
+ [data-theme=paper] .table {grid-column:1/3;border-top:1px solid var(--line);padding-top:26px}
+ [data-theme=paper] #songs {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:25px clamp(28px,4vw,65px);margin:0}
+ [data-theme=paper] .song {display:block;position:relative;height:auto;padding:0;border-radius:0;background:transparent}
+ [data-theme=paper] .songButton {display:block;width:100%;height:auto;border-radius:0;text-align:left;transition:none}
+ [data-theme=paper] .songButton img,[data-theme=paper] .tile {display:grid;width:100%;height:auto;aspect-ratio:1;border-radius:1px;box-shadow:0 6px 15px #50341621;transition:transform .28s;}
+ [data-theme=paper] .songButton:hover img {transform:translateY(-4px)}
+ [data-theme=paper] .songButton .trackData {padding:17px 45px 4px 0}
+ [data-theme=paper] .trackData span {font-size:clamp(18px,1.65vw,25px);max-width:100%}
+ [data-theme=paper] .trackData small {display:block;line-height:1.7;font-size:13px;color:var(--tone);margin-top:3px}
+ [data-theme=paper] .song>span {display:none}
+ [data-theme=paper] .song .icon {position:absolute;right:0;bottom:28px;color:#83765e}
+ [data-theme=paper] .song .icon.isLiked {color:var(--red)}
+ [data-theme=paper] .song .remove {top:10px;right:10px;color:white;background:#25201699}
+ [data-theme=paper] .song .pcTime {display:block;position:absolute;bottom:7px;right:4px;font:13px var(--book);letter-spacing:.04em;}
+}
+@media(max-width:970px) and (min-width:746px) {
+ [data-theme=paper] #playAll {font-size:0;gap:0;width:34px;padding:0}
+ [data-theme=paper] .about {gap:12px}
+}
+@media(max-width:745px) {
+ [data-theme=paper] .record {margin:auto;width:min(63vw,calc(100dvh - 399px),360px);transform:translateX(-6vw)}
+ [data-theme=paper] .detailInner {flex-direction:column-reverse;gap:27px;padding-top:5vh}
+ [data-theme=paper] .detailInfo h1 {font-size:27px}
+ [data-theme=paper] .detailInfo p {font-size:15px}
+ [data-theme=paper] #spec {display:block;margin-top:7px;font-size:12px;letter-spacing:.08em}
+ [data-theme=paper] .sleeve img {border-radius:1px}
+}

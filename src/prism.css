@@ -1,0 +1,178 @@
+/* The gradient moves inside a masked border. It never passes over a glyph. */
+@property --prism-angle { syntax:'<angle>';initial-value:0deg;inherits:false; }
+@keyframes orbit {to {--prism-angle:360deg}}
+html[data-theme=prism] {
+  color-scheme:dark; --ink:#f5f7ff;--tone:#b8bac2;--dim:#aaaab4;--red:#79edff;
+  --bg:#040405;--line:#ffffff1b;--control:#ffffff0d;--panel:#141416;--rail:#ffffff2b;
+  --glass:linear-gradient(160deg,#171719fe,#0e0e10fe 72%);
+  --prism-edge:var(--edge-width,3px);
+  --rainbow:#32dce4,#2490ea,#605bf1,#bb4aea,#fb5397,#ff8b68,#eed173,#3fdb9e,#32dce4;
+}
+@property --ribbon-phase {syntax:'<number>';inherits:true;initial-value:0;}
+@keyframes stardrift {to {--ribbon-phase:1}}
+[data-theme=prism] body {background:#030305}
+@media(prefers-reduced-motion:no-preference) {
+  /* Keep the idle clock local. Animating an inherited property on body
+     invalidates the style of every track, even when the music is paused. */
+  [data-theme=prism] body:not(.heard) :is(.quick,#dock,aside nav .active,#playAll,.sleeve,.vinyl,#edgeWidth,dialog .button,#editPlay) {
+    animation:stardrift 38s linear infinite;
+  }
+}
+[data-theme=prism] :is(.toolbar,aside,#dock,.search) {background:transparent;border-color:var(--line)}
+[data-theme=prism] aside {background:linear-gradient(175deg,#ffffff0c,#ffffff06);border-color:#ffffff16}
+[data-theme=prism] .brand svg {background:none;color:var(--red);padding:0;filter:none}
+[data-theme=prism] .brand small {color:#94b6e5}
+[data-theme=prism] .brand b {color:#fff;letter-spacing:.1em}
+[data-theme=prism] :is(.collection,.toolbar) {position:relative}
+[data-theme=prism] .collection {isolation:isolate}
+[data-theme=prism] .about h1 {font-weight:620;letter-spacing:.06em;text-shadow:0 0 30px #ffffff19}
+[data-theme=prism] .linesWide {display:block;width:46%;color:#9ee2ff;stroke-width:1.1;margin-left:auto;filter:drop-shadow(0 0 9px #6c91ff88);opacity:.61;transform:scaleY(1.32)}
+[data-theme=prism] :is(.song,.songButton,aside nav button,.tabs button,#open,#play,.button,.icon,.mode,.label label,.stepper button,.pin,#reset,.choice,.picker,.stepper,.song .icon,.th) {color:var(--ink)}
+[data-theme=prism] .search {background:#101012a6;box-shadow:inset 0 0 0 1px #ffffff1c,0 1px 0 #ffffff08;}
+[data-theme=prism] #find::placeholder {color:#959599}
+[data-theme=prism] .song {height:72px}
+[data-theme=prism] :is(.song:not(.current):hover,aside nav button:not(.active):hover,.icon:hover,.choice,.tile) {background-color:#e1ecff0f}
+[data-theme=prism] :is(.song.current,#tracks .current) {background:linear-gradient(106deg,#51f2ff1a,#707dff21 57%,#c36aff20);box-shadow:0 0 0 1px #a0c8ff22 inset,0 7px 35px #539aff0b}
+[data-theme=prism] :is(.song.current .songButton,.song.current .order,.tabs button.active,.song .icon.isLiked,.icon.isLiked,.label b) {color:var(--red);text-shadow:none}
+[data-theme=prism] .label b,[data-theme=prism] #shade {background:#53e4ff14}
+[data-theme=prism] .sleeve span {display:none}
+[data-theme=prism] .sleeve {border-radius:17px;box-shadow:0 0 50px #cfe2f816;}
+[data-theme=prism] #dock {background:linear-gradient(125deg,#0c0c0df3,#09090af3);box-shadow:0 -7px 40px #00000055;backdrop-filter:blur(26px)}
+[data-theme=prism] #dock .buttons {gap:14px}
+[data-theme=prism] #dock #play {width:46px;height:46px;border-radius:50%;box-shadow:none;}
+[data-theme=prism] .timeline {margin-top:6px}
+[data-theme=prism] .range {background:linear-gradient(90deg,#5bcdfc,#92f7ff var(--level),var(--rail) var(--level)) center/100% 3px no-repeat}
+[data-theme=prism] :is(.mode,#prev,#next,#queue,#play,#editPlay) {border-radius:50%}
+[data-theme=prism] :is(.button,aside nav .active,#prev,#next,#queue,#play,#editPlay,.mode,.themePicker,.quick .icon,.sleepTrigger) {
+  position:relative;isolation:isolate;border:0;backdrop-filter:blur(18px);
+  color:#f2f7ff;background:var(--glass);
+  box-shadow:0 2px 6px #04061226;
+  text-shadow:none;
+}
+[data-theme=prism] :is(.button,aside nav .active,#prev,#next,#queue,#play,#editPlay,.mode,.themePicker,.quick .icon,.sleepTrigger,.sleeve,.vinyl)::before {
+  content:"";pointer-events:none;position:absolute;inset:0;border-radius:inherit;z-index:1;
+  padding:var(--prism-edge);opacity:calc(.93 + var(--kick,0)*.07);
+  background-image:var(--near-stars,none),var(--far-stars,none),conic-gradient(from var(--prism-angle),var(--rainbow));
+  background-size:192px 48px,192px 48px,100% 100%;
+  background-position:
+    calc(384px * var(--ribbon-phase,0) + var(--sky-offset,0px)) calc(48px * var(--ribbon-phase,0) + var(--sky-offset,0px)),
+    calc(-192px * var(--ribbon-phase,0)) calc(96px * var(--ribbon-phase,0)),center;
+  -webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);
+  -webkit-mask-composite:xor;mask-composite:exclude;
+  animation:orbit 10s linear infinite;
+}
+[data-theme=prism] :is(.sleeve,.vinyl)::after {
+  content:"";position:absolute;inset:-2px;z-index:-1;pointer-events:none;border-radius:inherit;
+  background:conic-gradient(from var(--prism-angle),var(--rainbow));
+  filter:blur(14px);opacity:.15;animation:orbit 10s linear infinite;
+}
+[data-theme=prism] :is(.button,#play,.mode,.icon,.themePicker):hover::before {opacity:1}
+[data-theme=prism] :is(#play,#playAll,#editPlay,aside nav .active,.actions button.active,.vinyl) {--prism-edge:calc(var(--edge-width,3px) + .5px)}
+[data-theme=prism] :is(#next,#open,.mode,.vinyl)::before,
+[data-theme=prism] :is(#next,#open,.mode,.vinyl)::after {animation-delay:-3.61s}
+[data-theme=prism] :is(#prev,#queue,#customize,#like,.sleeve)::before,
+[data-theme=prism] :is(#prev,#queue,#customize,.sleeve)::after {animation-delay:-6.58s}
+[data-theme=prism] :is(#prev,#open,.sleepTrigger) {--sky-offset:34px}
+[data-theme=prism] :is(#next,#stats,#playAll) {--sky-offset:95px}
+[data-theme=prism] :is(#moreTools,#queue,#customize) {--sky-offset:161px}
+[data-theme=prism] :is(.mode,#audio,#editPlay) {--sky-offset:59px}
+[data-theme=prism] #stats {--lead:72deg}
+[data-theme=prism] #stats::before {animation-delay:-2s}
+[data-theme=prism] #moreTools {--lead:208deg}
+[data-theme=prism] #moreTools::before {animation-delay:-5.78s}
+[data-theme=prism] .sleeve:before {z-index:2;inset:calc(-1 * var(--prism-edge))}
+[data-theme=prism] .sleeve:after {opacity:.42;filter:blur(30px)}
+[data-theme=prism] :is(.button:hover,#play:hover,.icon:hover,.actions button.active) {color:white;background-color:#171719;}
+[data-theme=prism] #dock #customize svg {color:#d3dced}
+[data-theme=prism] .table {isolation:isolate}
+[data-theme=prism] #detail {background:#070708}
+[data-theme=prism] .backdrop {opacity:.2;filter:blur(90px) saturate(2)}
+[data-theme=prism] .arm {display:none}
+[data-theme=prism] .vinyl {isolation:isolate;border:none;box-shadow:inset 0 0 26px #ffffff28,0 0 54px #a8c4da1c,0 0 0 12px #badcff0e;
+  background:repeating-conic-gradient(#fff6 0deg,#ffffff14 0.4deg,transparent .6deg,transparent 2deg),#131317;}
+[data-theme=prism] .vinyl:after {filter:blur(18px);opacity:.22}
+[data-theme=prism] .vinyl img {width:85%;height:85%;border:7px solid #0b0b0e;box-shadow:0 0 0 1px #d7f5ffb3,0 0 28px #a5f4ff8a}
+[data-theme=prism] #dock :is(.icon,.mode,.button) svg {filter:none}
+[data-theme=prism] :is(dialog,#custom) {background:linear-gradient(138deg,#161618fa,#0c0c0dfc);border:1px solid #c3d9ff2a;backdrop-filter:blur(26px)}
+[data-theme=prism] .stepper:focus-within {border-color:var(--red)}
+[data-theme=prism] .expanded #dock {box-shadow:none;background:transparent;backdrop-filter:none}
+[data-theme=prism] .expanded #like:not(.isLiked) {color:white}
+[data-theme=prism] #cursor,[data-theme=prism] #cursor:after {background:white}
+[data-theme=prism] .mark span {color:#11152d}
+[data-theme=prism] .mark:hover span {background:white}
+@media(min-width:746px) and (max-width:1000px) {
+  [data-theme=prism] .linesWide {width:31%}
+  [data-theme=prism] #dock .buttons {gap:10px}
+}
+@media(max-width:745px) {
+  [data-theme=prism] .linesWide {display:none}
+  [data-theme=prism] .toolbar {background:#09090b}
+  [data-theme=prism] #dock #play {width:36px;height:36px}
+  [data-theme=prism] .expanded #dock #play {width:58px;height:58px}
+  [data-theme=prism] .detailInfo p {color:var(--red)}
+  [data-theme=prism] .expanded #dock .buttons {gap:8px}
+  [data-theme=prism] .expanded #dock :is(#next,#prev,.mode,#queue) {width:41px;height:41px}
+  [data-theme=prism] .expanded .buttons .icon:not(#play) svg,[data-theme=prism] .mode svg:last-of-type {width:20px;height:20px}
+  [data-theme=prism] .expanded .timeline {margin-top:0}
+  [data-theme=prism] .record {width:min(66vw,calc(100dvh - 406px),390px)}
+  [data-theme=prism] #open {border-radius:50%;width:34px;height:34px;min-height:34px}
+  [data-theme=prism] #open svg {width:17px;height:17px}
+  [data-theme=prism] .quick {column-gap:6px}
+}
+@media(prefers-reduced-motion:reduce) {
+  [data-theme=prism] *::before,[data-theme=prism] *::after {animation:none!important}
+}
+[data-theme=prism] .reacting .backdrop {opacity:.025}
+[data-theme=prism] .edgeMask {
+  pointer-events:none;position:absolute;z-index:9;inset:-17px;padding:calc(17px + var(--prism-edge));
+  -webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);
+  -webkit-mask-composite:xor;mask-composite:exclude;
+}
+.edgeLane {position:absolute;inset:17px;pointer-events:none}
+[data-theme=prism] .actions button.active {color:var(--red)}
+
+/* The rail keeps the native, focusable range input and its full hit area.
+   Complete and unplayed portions share one sky underneath the thumb. */
+html[data-theme=prism] #dock #progress,
+html[data-theme=prism] #looks #edgeWidth {
+  --band:9px;--knob:18px;
+  --star-path:calc(384px * var(--ribbon-phase,0)) calc(48px * var(--ribbon-phase,0));
+  --haze-path:calc(-192px * var(--ribbon-phase,0)) calc(96px * var(--ribbon-phase,0));
+  --mark:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23563796' stroke-width='2'%3E%3Cpath d='M6.5 7a5 5 0 1 0 0 10c4 0 7-10 11-10a5 5 0 1 1 0 10c-4 0-7-10-11-10Z'/%3E%3C/svg%3E");
+  --rail-color:linear-gradient(90deg,#1c91af,#3964c5,#7544bb,#a543bd,#c34987,#ca664f,#8570be,#355eb3,#1c91af);
+  --ribbon:linear-gradient(90deg,transparent var(--level,0%),#0c0d19c7 var(--level,0%)) center/100% 100% no-repeat,
+    var(--near-stars,none) var(--star-path)/192px 48px repeat,
+    var(--far-stars,none) var(--haze-path)/192px 48px repeat,
+    var(--rail-color) calc(var(--ribbon-phase,0) * 352px) center/352px 100% repeat-x;
+  padding:0;background:transparent;border:none;min-width:0;
+}
+html[data-theme=prism] #looks #edgeWidth {
+  --band:25px;--knob:30px;height:34px;min-height:34px;
+  margin:5px 0 12px;
+}
+html[data-theme=prism] #looks #edgeValue {color:var(--red);font-variant-numeric:tabular-nums}
+html[data-theme=prism] :is(#dock #progress,#looks #edgeWidth)::-webkit-slider-runnable-track {
+  background:var(--ribbon);height:var(--band);border-radius:999px;
+  box-shadow:inset 0 0 0 1px #e3edff19;
+}
+html[data-theme=prism] :is(#dock #progress,#looks #edgeWidth)::-webkit-slider-thumb {
+  -webkit-appearance:none;appearance:none;
+  margin-top:calc((var(--band) - var(--knob))/2);
+  width:var(--knob);height:var(--knob);border-radius:50%;border:0;
+  background:#fbfbff var(--mark) center/64% 64% no-repeat;
+  box-shadow:0 0 0 1px #17102333,0 2px 9px #0504116b;
+}
+html[data-theme=prism] :is(#dock #progress,#looks #edgeWidth)::-moz-range-track {
+  background:var(--ribbon);height:var(--band);border-radius:999px;
+}
+html[data-theme=prism] :is(#dock #progress,#looks #edgeWidth)::-moz-range-thumb {
+  width:var(--knob);height:var(--knob);border-radius:50%;border:0;
+  background:#fbfbff var(--mark) center/64% 64% no-repeat;
+}
+@media(max-width:745px){
+  html[data-theme=prism] body:not(.expanded) #dock #progress {--band:5px;--knob:10px;--mark:none}
+  html[data-theme=prism] .expanded #dock #progress {--band:11px;--knob:21px}
+}
+@media(prefers-reduced-motion:reduce) {
+  html[data-theme=prism] body {--ribbon-phase:0!important}
+}

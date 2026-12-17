@@ -1,0 +1,103 @@
+/* One Windows header. Empty space is the system drag region. Keep all
+   interactive descendants explicitly out of it, even on newer WebViews. */
+html[data-frame] {
+  --caption-height:86px;
+  --caption-right:clamp(14px,1.6vw,28px);
+  --caption-button:38px;
+  --caption-space:calc(var(--caption-right) + 3 * var(--caption-button) + 32px);
+}
+html[data-frame] :is(aside .brand, .toolbar, #detailDrag),
+html[data-frame][data-theme=paper] aside {
+  -webkit-app-region:drag;app-region:drag;user-select:none;
+}
+html[data-frame] :is(.search,.quick,button,a,input,select,textarea,dialog,#windowActions),
+html[data-frame] :is(.search,.quick,button,dialog,#windowActions) * {
+  -webkit-app-region:no-drag;app-region:no-drag;
+}
+html[data-frame] #windowActions {
+  position:fixed;top:0;right:var(--caption-right);height:var(--caption-height);
+  display:flex;align-items:center;z-index:10;user-select:none;color:var(--ink);
+}
+#windowActions::before {
+  content:'';display:block;margin-right:12px;width:1px;height:20px;
+  background:currentColor;opacity:.18;
+}
+#windowActions button {
+  color:inherit;opacity:.8;width:var(--caption-button);height:34px;
+  border:0;border-radius:8px;background:transparent;box-shadow:none;
+  transition:background-color .14s ease,color .14s ease,opacity .14s ease;
+}
+#windowActions button svg {width:15px;height:15px;stroke-width:1.25;stroke-linejoin:round}
+#windowActions button:hover,#windowActions button:focus-visible {
+  background:color-mix(in srgb,currentColor 10%,transparent);opacity:1
+}
+#windowActions button:active {background:color-mix(in srgb,currentColor 16%,transparent)}
+#windowActions #winClose:hover {background:#c73748;color:white}
+#winMaximize.restore rect,#winMaximize:not(.restore) path {display:none}
+html[data-frame] #detailDrag {
+  position:absolute;inset:0 calc(var(--caption-space) + 46px) auto 78px;
+  height:var(--caption-height);z-index:2;
+}
+html[data-frame] #detail :is(#moreNow,#collapse) {
+  height:36px;top:calc((var(--caption-height) - 36px) / 2);
+}
+html[data-frame] #detail #moreNow {right:var(--caption-space)}
+html[data-frame][data-theme=classic] .expanded #windowActions {color:white}
+html[data-frame]:not([data-theme=paper]) #library .toolbar {
+  position:sticky;top:0;z-index:3;height:var(--caption-height);
+  margin-inline:calc(-1 * var(--pad));padding-inline:var(--pad) var(--caption-space);
+}
+html[data-frame] .brand b {white-space:nowrap}
+html[data-frame] #library :is(aside,main,.table) {
+  scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--tone) 36%,transparent) transparent;
+}
+html[data-frame] .toolbar .search {min-width:0;flex-shrink:1}
+html[data-frame] .toolbar #find {min-width:0;text-overflow:ellipsis}
+html[data-frame] .toolbar .quick {flex:none}
+html[data-frame][data-theme=prism] #library main.hasScroll .toolbar,
+html[data-frame][data-theme=night] #library main.hasScroll .toolbar {
+  background:color-mix(in srgb,var(--bg) 90%,transparent);
+  backdrop-filter:blur(24px);box-shadow:0 1px var(--line);
+}
+html[data-frame][data-theme=lines] .toolbar {background:var(--bg)}
+@media(min-width:746px) {
+  html[data-frame][data-theme=paper] {--caption-height:77px}
+  html[data-frame][data-theme=paper] #library aside {padding-right:var(--caption-space)}
+  html[data-frame][data-theme=paper] #library aside nav {gap:clamp(12px,1.6vw,32px)}
+}
+@media(max-height:740px) and (min-width:746px) {
+  html[data-frame]:not([data-theme=paper]):not([data-theme=night]) {--caption-height:70px}
+}
+@media(min-width:746px) and (max-width:1270px) {
+  html[data-frame][data-theme=lines] aside .brand small {display:none}
+}
+@media(min-width:746px) and (max-height:660px) {
+  html[data-frame][data-theme=night] aside nav {margin-top:2vh}
+  html[data-frame][data-theme=night] aside nav button {height:clamp(50px,11vh,72px)}
+}
+@media(max-width:1040px) {
+  html[data-frame] {--caption-button:34px;--caption-right:10px}
+  html[data-frame] #library .toolbar .quick {gap:7px}
+  html[data-frame] #library .quick #open {
+    font-size:0;width:36px;height:36px;min-height:36px;gap:0;
+    margin:0;padding:0;border-radius:50%;
+  }
+  html[data-frame][data-theme=paper] .brand small {display:none}
+}
+@media(max-width:880px) {
+  html[data-frame][data-theme=paper] aside nav button {font-size:13px;letter-spacing:0}
+  html[data-frame][data-theme=paper] #library aside nav {gap:12px}
+}
+@media(max-width:745px) {
+  html[data-frame] {--caption-height:65px}
+  html[data-frame][data-theme=paper] #library .toolbar {
+    padding-right:calc(var(--caption-space) - var(--pad))
+  }
+  html[data-frame] #detail .detailInfo {max-width:calc(100vw - 240px)}
+  html[data-frame] #detailDrag {height:19px}
+}
+@media(max-width:520px) {
+  html[data-frame] {--caption-button:30px;--caption-right:6px}
+  html[data-frame] #library .toolbar .quick {gap:3px!important}
+  html[data-frame] #library .toolbar :is(#stats,.brand) {display:none}
+}

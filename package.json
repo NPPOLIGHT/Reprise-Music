@@ -1,0 +1,33 @@
+{
+  "name": "reprise-local-player",
+  "version": "0.2.1",
+  "private": true,
+  "license": "MIT",
+  "repository": "github:NPPOLIGHT/Reprise-Music",
+  "type": "module",
+  "description": "余韵 Reprise · Windows 和 Android 的本地音乐循环播放器",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "check": "tsc --noEmit",
+    "test:browser": "python -X utf8 tests/browser.py dist/0.2.1/Reprise.html --layouts"
+  },
+  "dependencies": {
+    "@noble/hashes": "2.5.0",
+    "idb": "8.0.4",
+    "lrc-kit": "1.2.1",
+    "lucide": "1.94.0",
+    "mediabunny": "1.66.8",
+    "music-metadata": "13.6.1",
+    "pleco-xa": "2.0.5",
+    "sortablejs": "1.15.7"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "typescript": "5.9.3",
+    "@types/sortablejs": "1.15.9"
+  }
+}

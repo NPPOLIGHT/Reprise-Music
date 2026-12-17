@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src blob: data:; worker-src blob:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>余韵 · Reprise</title>
+  <style>/*STYLE*/</style>
+</head>
+<body>
+  <input id="files" type="file" multiple accept="audio/*,.mp3,.flac,.wav,.ogg,.oga,.opus,.aac,.m4a" hidden>
+  <div id="library">
+    <aside>
+      <div class="brand"><i data-i="infinity"></i><b>余韵</b><small>Reprise</small></div>
+      <nav aria-label="音乐库">
+        <small>我的音乐</small>
+        <button data-view="local"><i data-i="folder"></i>本地音乐</button>
+        <button data-view="liked"><i data-i="heart"></i>我喜欢的音乐</button>
+        <button data-view="recent"><i data-i="history"></i>最近播放</button>
+        <small>歌单</small>
+        <button data-view="demo"><i data-i="disc"></i>循环试听集</button>
+      </nav>
+    </aside>
+    <main>
+      <div class="toolbar">
+        <div class="brand"><i data-i="infinity"></i><b>余韵</b><small>Reprise</small></div>
+        <label class="search"><i data-i="search"></i><input type="search" id="find" placeholder="搜索音乐、歌手、专辑" aria-label="搜索当前列表"></label>
+        <button id="open" aria-label="添加音乐" class="button"><i data-i="add"></i>添加音乐</button>
+      </div>
+      <nav class="tabs" aria-label="我的音乐">
+        <button data-view="local">本地音乐</button><button data-view="liked">喜欢</button>
+        <button data-view="recent">最近播放</button><button data-view="demo">试听集</button>
+      </nav>
+      <section class="collection">
+        <div class="sleeve"><img id="collectionCover" alt=""><span></span></div>
+        <div class="about">
+          <h1 id="heading">循环试听集</h1>
+          <p id="summary"></p>
+          <button id="playAll" class="button red filled"><i data-i="play"></i>播放全部</button>
+        </div>
+      </section>
+      <section class="table" aria-label="歌曲列表">
+        <div class="th"><span>#</span><span>音乐标题</span><span class="pcArtist">歌手</span><span class="pcAlbum">专辑</span><span class="pcTime">时长</span></div>
+        <ol id="songs"></ol>
+        <div id="empty" hidden><i data-i="disc"></i><p></p><button class="button" id="emptyAdd">添加音乐</button></div>
+      </section>
+    </main>
+  </div>
+
+  <section id="detail" aria-label="歌曲播放页" hidden>
+    <div class="backdrop"></div>
+    <button class="icon" id="collapse" title="收起播放页" aria-label="收起播放页"><i data-i="down"></i></button>
+    <div class="detailInner">
+      <div class="record" aria-hidden="true"><div class="vinyl"><img alt="" id="discArt"></div><div class="arm"></div></div>
+      <div class="detailInfo"><h1 id="fullTitle"></h1><p id="fullArtist"></p><p id="album"></p><small id="spec"></small></div>
+    </div>
+  </section>
+
+  <footer id="dock" aria-label="播放控制" aria-busy="true">
+    <div class="summary">
+      <button id="expand" aria-label="展开播放页" title="展开播放页">
+        <span class="miniCover"><img id="miniArt" alt=""><i data-i="up"></i></span>
+        <span class="miniText"><strong id="title">潮汐之外</strong><small id="artist">余韵</small></span>
+      </button>
+      <button id="like" class="icon" aria-label="喜欢当前歌曲" title="喜欢当前歌曲"><i data-i="heart"></i></button>
+    </div>
+    <div class="centerControls">
+      <div class="buttons">
+        <label class="picker mode" id="modeLabel" title="单曲循环">
+          <i data-i="repeat"></i>
+          <select aria-label="播放模式" id="mode">
+            <option value="body">单曲循环</option><option value="list">列表循环</option>
+            <option value="shuffle">随机播放</option><option value="whole">整曲循环</option>
+            <option value="once">听到结尾</option>
+          </select>
+        </label>
+        <button id="prev" class="icon filled" aria-label="上一首" title="上一首"><i data-i="prev"></i></button>
+        <button id="play" class="icon play filled" aria-label="播放" title="播放（空格）"><i data-i="play"></i></button>
+        <button id="next" class="icon filled" aria-label="下一首" title="下一首"><i data-i="next"></i></button>
+        <button class="icon" id="queue" aria-label="播放列表" title="播放列表"><i data-i="list"></i></button>
+      </div>
+      <div class="timeline">
+        <time id="elapsed">00:00</time>
+        <input type="range" id="progress" class="range" min="0" max="1000" value="0" aria-label="播放进度">
+        <time id="duration">00:00</time>
+      </div>
+    </div>
+    <div class="extra">
+      <button id="customize" class="button" title="自定义当前歌曲的循环区间"><i data-i="infinity"></i>自定义循环</button>
+      <div class="volume"><button class="icon" id="mute" title="静音" aria-label="静音"><i data-i="volume"></i></button>
+        <input class="range" type="range" min="0" max="100" value="75" id="volume" aria-label="音量"></div>
+    </div>
+  </footer>
+
+  <dialog id="custom" aria-labelledby="customTitle">
+    <div class="dialogTitle"><h2 id="customTitle">自定义循环</h2><button class="icon" id="closeEdit" aria-label="关闭编辑"><i data-i="close"></i></button></div>
+    <div class="editing">
+      <img id="editArt" alt="">
+      <div><strong id="editTitle"></strong><p id="editArtist"></p></div>
+      <button id="editPlay" class="icon play filled" title="播放或暂停" aria-label="播放或暂停"><i data-i="play"></i></button>
+    </div>
+    <div id="scrub">
+          <div id="wave" role="slider" tabindex="0" aria-label="波形定位" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <canvas id="bars"></canvas>
+            <div id="shade"></div>
+            <div id="cursor"></div>
+          </div>
+          <button class="mark" id="markA" aria-label="拖动循环起点 A" title="拖动起点，方向键微调"><span>A</span></button>
+          <button class="mark" id="markB" aria-label="拖动循环终点 B" title="拖动终点，方向键微调"><span>B</span></button>
+        </div>
+    <div class="clock"><time id="editTime">00:00</time><span id="previewState" hidden>正在试听衔接</span><time id="editDuration"></time></div>
+    <section class="editor" aria-labelledby="editorTitle">
+      <div class="editTop">
+        <div class="editInfo">
+          <div class="titleRow">
+            <h2 id="editorTitle">循环区间</h2>
+            <label class="picker choice" id="choiceLabel">
+              <i data-i="scan"></i><span id="choiceText">正在分析</span><i data-i="down"></i>
+              <select id="choices" aria-label="循环接点方案"></select>
+            </label>
+          </div>
+          <p id="hint" role="status">正在本机分析重复乐句…</p>
+        </div>
+        <div class="actions">
+          <button id="original" class="button plain" title="试听原曲结尾接开头"><i data-i="repeat"></i><span>原曲对比</span></button>
+          <button id="preview" class="button listen" title="从 B 点前 4 秒开始试听"><i data-i="phones"></i><span>试听衔接</span></button>
+        </div>
+      </div>
+      <div class="fields">
+        <div class="point" id="pointA">
+          <div class="label"><label for="a"><b>A</b>循环起点</label><button id="pinA" class="pin" aria-label="将当前位置设为循环起点" title="将当前播放位置设为 A"><i data-i="pin"></i>取当前位置</button></div>
+          <div class="stepper">
+            <button class="icon" data-step="a-" aria-label="起点提前 10 毫秒"><i data-i="minus"></i></button>
+            <input id="a" value="00:00.000" autocomplete="off" spellcheck="false" aria-label="循环起点，分秒或秒数">
+            <button class="icon" data-step="a+" aria-label="起点推后 10 毫秒"><i data-i="plus"></i></button>
+          </div>
+        </div>
+        <div class="point" id="pointB">
+          <div class="label"><label for="b"><b>B</b>循环终点</label><button id="pinB" class="pin" aria-label="将当前位置设为循环终点" title="将当前播放位置设为 B"><i data-i="pin"></i>取当前位置</button></div>
+          <div class="stepper">
+            <button class="icon" data-step="b-" aria-label="终点提前 10 毫秒"><i data-i="minus"></i></button>
+            <input id="b" value="00:00.000" autocomplete="off" spellcheck="false" aria-label="循环终点，分秒或秒数">
+            <button class="icon" data-step="b+" aria-label="终点推后 10 毫秒"><i data-i="plus"></i></button>
+          </div>
+        </div>
+        <div class="fade">
+          <div class="label">
+            <label for="fade"><i data-i="fade"></i>交叉淡化</label>
+            <output id="fadeText" for="fade">0 毫秒</output>
+          </div>
+          <div class="fadeTrack"><input class="range" id="fade" type="range" min="0" max="250" value="0" aria-label="交叉淡化毫秒"></div>
+        </div>
+      </div>
+      <div class="bottom">
+        <button id="reset"><i data-i="undo"></i>恢复自动</button>
+        <div><button id="cancel" class="button">取消</button><button id="save" class="button red">保存</button></div>
+      </div>
+    </section>
+  </dialog>
+  <dialog id="drawer" aria-labelledby="listTitle">
+    <div class="drawerHead"><h2 id="listTitle">播放列表 <small id="total"></small></h2><button class="icon" id="close" aria-label="关闭队列"><i data-i="close"></i></button></div>
+    <ul id="tracks"></ul>
+  </dialog>
+  <div id="loading" role="status" hidden>正在分析歌曲…</div>
+  <div id="drop" hidden>松开以添加本地音乐</div>
+  <div id="message" role="alert" hidden></div>
+  <script>/*APP*/</script>
+</body>
+</html>

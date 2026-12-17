@@ -1,0 +1,17 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent"
+ android:layout_height="match_parent" android:orientation="horizontal" android:gravity="center_vertical"
+ android:paddingStart="15dp" android:paddingEnd="6dp" android:background="@drawable/widget_back">
+ <LinearLayout android:id="@+id/cover" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent"
+  android:orientation="vertical" android:gravity="center_vertical">
+  <TextView android:id="@+id/track" android:layout_height="wrap_content" android:layout_width="match_parent"
+   android:maxLines="1" android:ellipsize="end" android:textSize="15sp" android:textStyle="bold" android:textColor="#FFFFFF" android:text="余韵"/>
+  <TextView android:id="@+id/performer" android:layout_height="wrap_content" android:layout_width="match_parent"
+   android:maxLines="1" android:ellipsize="end" android:textSize="12sp" android:textColor="#89E1DD" android:text="本地音乐"/>
+ </LinearLayout>
+ <ImageButton android:id="@+id/prev" android:layout_width="46dp" android:layout_height="48dp" android:padding="9dp"
+  android:contentDescription="上一首" android:src="@android:drawable/ic_media_previous" android:background="@android:color/transparent" android:tint="#FFFFFF"/>
+ <ImageButton android:id="@+id/play" android:layout_width="46dp" android:layout_height="48dp" android:padding="9dp"
+  android:contentDescription="播放" android:src="@android:drawable/ic_media_play" android:background="@android:color/transparent" android:tint="#FFFFFF"/>
+ <ImageButton android:id="@+id/next" android:layout_width="46dp" android:layout_height="48dp" android:padding="9dp"
+  android:contentDescription="下一首" android:src="@android:drawable/ic_media_next" android:background="@android:color/transparent" android:tint="#FFFFFF"/>
+</LinearLayout>

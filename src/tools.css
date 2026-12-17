@@ -1,0 +1,74 @@
+.quick {display:flex;align-items:center;gap:10px}
+.themePicker {color:var(--tone);border-radius:50%;width:36px;height:36px;padding:0;justify-content:center}
+.themePicker svg:last-of-type {width:19px;height:19px;}
+.themePicker:hover,.quick .icon:hover {background:var(--control);color:var(--ink)}
+.quick #open {margin-left:8px}
+@media (max-width:745px) {
+  .quick {gap:1px}
+  .quick #open {margin:0}
+  .quick .icon,.themePicker {width:33px;height:38px}
+  .toolbar {gap:9px}
+}
+@media (max-width:370px) {
+  .toolbar .brand b {display:none}
+  .toolbar {gap:7px}
+}
+
+.collection .linesWide {height:auto;flex-shrink:1;stroke-width:.8;max-height:162px}
+#detail .linesDisc {stroke-width:.9}
+[data-theme=lines] #detail:after {display:none}
+[data-theme=lines] .brand svg {border:0}
+[data-theme=lines] #dock .extra #customize svg {color:inherit}
+[data-theme=prism] .sleeve {display:flex}
+[data-theme=prism] .sleeve img {height:auto;aspect-ratio:1;border-radius:17px}
+[data-theme=prism] .collection .linesWide {stroke-width:1.1;color:#8fc8ff}
+[data-theme=prism] .brand b {color:#f8fbff}
+[data-theme=night] aside nav button {justify-content:center}
+.reactive {display:none;pointer-events:none}
+.collection {position:relative}
+@media(prefers-reduced-motion:no-preference) {
+ .reacting .soundRing {display:block;position:absolute;inset:-12%;width:124%;height:124%;z-index:2;}
+ .reacting .soundMini {display:block;position:absolute;inset:0;width:100%;height:100%}
+ .reacting #library .linesWide,.reacting #detail .linesDisc {visibility:hidden}
+ .reacting .sleeve img {transform:scale(calc(1 + var(--kick)*.017))}
+ .reacting .vinyl {transform:scale(calc(1 + var(--kick)*.018))}
+ .reacting .backdrop {opacity:calc(.75 + var(--energy)*.25)}
+ .reacting .record {filter:drop-shadow(0 0 calc(var(--kick)*28px) #ffdebe50)}
+ [data-theme=lines] .reacting .record {filter:none}
+ [data-theme=night] .reacting .record {filter:drop-shadow(0 0 calc(var(--kick)*32px) #5ad3be54)}
+ [data-theme=paper] .reacting .record {filter:none}
+ [data-theme=paper] .reacting .soundRing {left:11%;width:119%;height:119%;top:-9.5%;z-index:0}
+ [data-theme=paper] .record:after {z-index:1}
+ [data-theme=prism] .reacting .record {filter:drop-shadow(0 0 calc(5px + var(--kick)*26px) #997bff9f)}
+ [data-theme=prism] .heard :is(.button,aside nav .active,#prev,#next,#queue,#play,#editPlay,.mode,.themePicker,.quick .icon,.sleepTrigger,.sleeve,.vinyl)::before,
+ [data-theme=prism] .heard :is(.button,aside nav .active,#prev,#next,#queue,#play,#editPlay,.mode,.themePicker,.quick .icon,.sleepTrigger,.sleeve,.vinyl)::after {
+    animation:none; --prism-angle:calc(var(--music-angle) + var(--lead,0deg))
+ }
+ [data-theme=prism] .reacting :is(.button,aside nav .active,#prev,#next,#queue,#play,#editPlay,.mode,.themePicker,.quick .icon,.sleepTrigger,.sleeve,.vinyl)::after {
+   opacity:calc(.075 + var(--energy)*.18 + var(--kick)*.18);
+ }
+ [data-theme=prism] :is(#next,#open,.mode,.vinyl) {--lead:130deg}
+ [data-theme=prism] :is(#prev,#queue,#customize,.sleeve) {--lead:237deg}
+}
+@media(prefers-reduced-motion:no-preference) and (min-width:746px) {
+ .reacting .soundField {display:block;position:absolute;right:0;top:50%;transform:translateY(-50%);width:41%;height:auto}
+ [data-theme=lines] .reacting .soundField {width:60%}
+ [data-theme=prism] .reacting .soundField {width:46%;filter:drop-shadow(0 0 9px #67eaff6b)}
+ [data-theme=night] .reacting .soundField {left:6%;width:min(88%,calc(100dvh - 438px));top:auto;bottom:86px;transform:none;z-index:2}
+ [data-theme=paper] .reacting .soundField {right:0;width:clamp(55px,9vw,136px)}
+}
+@media(max-width:1080px) and (min-width:746px) {
+ [data-theme=prism] .reacting .soundField,.reacting .soundField {width:28%}
+ [data-theme=paper] .reacting .soundField {display:none}
+}
+
+.glint {display:block;position:absolute;left:0;top:0;z-index:8;width:19px;height:19px;
+  pointer-events:none;offset-anchor:50% 50%;offset-rotate:0deg;opacity:0;
+  background:radial-gradient(circle,white 0%,#ffffffee 6%,currentColor 12%,transparent 63%);
+  filter:drop-shadow(0 0 5px currentColor);mix-blend-mode:screen}
+.glintBig {width:30px;height:30px}
+.glint:before,.glint:after {content:"";position:absolute;inset:-10% 0;background:#fff;
+ clip-path:polygon(50% 0,55% 42%,94% 50%,55% 56%,50% 100%,45% 56%,6% 50%,45% 42%)}
+.glint:after{transform:rotate(45deg) scale(.54);opacity:.72}
+[data-theme=prism] .vinyl {overflow:visible}
+[data-theme=prism] #detail .vinyl {z-index:1}

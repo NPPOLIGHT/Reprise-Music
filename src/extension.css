@@ -1,0 +1,126 @@
+/* Secondary commands stay out of the main playback controls. */
+#moreNow {position:absolute;right:24px;top:25px;z-index:3;color:inherit}
+#libraryState {position:fixed;bottom:calc(var(--dock) + 14px);right:21px;background:var(--panel);color:var(--ink);border:1px solid var(--line);padding:9px 13px;border-radius:11px;z-index:6;font-size:13px}
+#navLists {border:0;border-radius:8px;font-size:14px}
+#mobileLists {border:0;min-height:0;border-radius:0;background:none;box-shadow:none;backdrop-filter:none}
+#mobileLists::before {display:none}
+[data-theme=prism] #mobileLists::after {display:none}
+[data-theme=prism] #mobileLists.active::after {display:block;background:var(--red);width:21px;height:3px;filter:none;inset:auto auto -1px;opacity:1}
+#moreTools {border-radius:50%}
+#libraryTools {width:min(510px,94vw)}
+#libraryTools .panelBody {gap:13px}
+#libraryTools h3 {font-weight:550;font-size:14px;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+.toolbox .actionsGrid {display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.toolbox .actionsGrid .button {justify-content:flex-start;font-size:14px;padding:0 14px;background:var(--control);border:1px solid var(--line);border-radius:10px;box-shadow:none;min-height:43px}
+.toolbox .actionsGrid .button::before,.toolbox .actionsGrid .button::after {content:none}
+.toolbox .actionsGrid .button:hover {background:#85859d1c}
+.toolbox .actionsGrid .button svg {color:var(--red);width:17px;height:17px}
+.toolbox .buttonPair,.toolsRow {display:flex;align-items:center;gap:10px}
+.toolbox .buttonPair .button {flex:1}
+.toolbox .warning {color:#dd4e40}
+.utility .panelBody {gap:11px}
+.utility h2 {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.utility .dialogTitle button {flex:none}
+.listCard {display:flex;align-items:center;border-top:1px solid var(--line);padding-top:10px;gap:4px}
+.listCard .icon {flex:none;width:32px}
+.playlistName {flex:1;text-align:left;display:block;line-height:1.6}
+.playlistName small,.playlistName strong {display:block;text-overflow:ellipsis;overflow:hidden}
+.playlistName small {color:var(--tone);font-size:12px}
+#conflicts {max-height:155px;overflow:auto}
+#conflicts p {font-size:13px;overflow-wrap:anywhere}
+#empty .button {margin:4px}
+#batch {display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:14px}
+#batch .button {font-size:13px;min-height:32px;padding:0 10px}
+#batch .button svg {width:14px}
+#songs input[type=checkbox] {width:17px;height:17px;accent-color:var(--red);margin:auto}
+#songs .grip,.queueRow .grip {touch-action:none;cursor:grab;flex:none;width:26px!important}
+#songs .rowMore {width:31px}
+.dragging {opacity:.38}
+#tracks .queueRow {gap:3px}
+#tracks .queueRow .item {padding-inline:2px;min-width:0}
+#tracks .queueRow .icon {margin:0}
+#tracks .item img,#tracks .item .tile {width:40px;height:40px;border-radius:7px;flex:none}
+#tracks .queueRow .songText {display:block;overflow:hidden;text-overflow:ellipsis}
+#tracks .queueRow .songText span {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#tracks .item small {margin-top:3px}
+#songs .offline .trackData {color:var(--dim)}
+#songs .offline img {filter:grayscale(1)}
+#songs .song .rowMore,#songs .song .likeRow {justify-self:center;}
+@media(min-width:746px) {
+  #library .th,#library #songs .song {grid-template-columns:32px minmax(0,1.65fr) minmax(0,1fr) minmax(0,1fr) 60px 32px 30px;gap:12px}
+  [data-theme=night] #library .th,[data-theme=night] #library #songs .song {grid-template-columns:26px minmax(0,1fr) 54px 27px 26px;gap:7px}
+  [data-theme=paper] #songs .song .rowMore {top:9px;right:9px;color:white;background:#19191599}
+  [data-theme=paper] #songs .song .grip,[data-theme=paper] #songs .song input {position:absolute;left:9px;top:9px;bottom:auto;z-index:1;background:#19191599;color:white;}
+  [data-theme=paper] #navLists {font-size:14px;border-radius:0;justify-content:center}
+  [data-theme=paper] .toolbar {min-width:0;}
+  [data-theme=paper] .quick {gap:4px}
+  [data-theme=paper] .about h1 {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  [data-theme=paper] .about {max-width:100%}
+  [data-theme=paper] main {grid-template-columns:minmax(0,1fr) auto}
+  [data-theme=lines] #library .th,[data-theme=lines] #library #songs .song {border-radius:0}
+}
+@media(min-width:746px) and (max-width:1010px){
+  #library .th,#library #songs .song {grid-template-columns:26px minmax(0,1.5fr) minmax(0,.84fr) 47px 27px 27px;gap:8px}
+  [data-theme=paper] aside nav {gap:16px}
+  [data-theme=paper] .quick #open {margin:0;font-size:0;width:35px;padding:0;gap:0}
+}
+@media(max-width:745px){
+  #moreNow {right:14px;top:23px;}
+  .toolbar .quick #audio {display:none}
+  .toolbar .brand b {display:none}
+  .toolbar .quick #stats {display:none}
+  #libraryTools {width:100%;max-height:96dvh}
+  #library .tabs {gap:3px}
+  #library .tabs button {padding-inline:0;font-size:13px;}
+  #library .tabs button.active {font-size:14px}
+  #library #songs .song {grid-template-columns:minmax(0,1fr) 34px 29px;column-gap:5px}
+  [data-theme=lines] #library #songs .song,#library #songs .song:has(.grip),#library #songs.selecting .song {grid-template-columns:24px minmax(0,1fr) 34px 29px}
+  #songs .grip {width:22px}
+  .toolbox .actionsGrid .button {font-size:13px;padding:0 9px;gap:6px}
+}
+.recipe {display:flex;align-items:center;gap:7px;border-block:1px solid var(--line);padding:10px 0;margin:13px 0;font-size:13px}
+.recipe label {display:flex;align-items:center;gap:7px;white-space:nowrap}
+.recipe .icon {width:28px;height:32px;flex:none}
+.recipe .icon svg{width:16px;height:16px}
+.recipe .repetitions {margin-left:auto}
+.recipe small {color:var(--dim);white-space:nowrap}
+.recipe input,.recipe select {height:32px;min-width:0;border:1px solid var(--line);border-radius:6px;background:var(--control);padding:3px 7px}
+.recipe input {cursor:text}
+.recipe select {max-width:128px}
+.recipe option {background:var(--panel)}
+#presetName {width:99px}
+#repeatCount{width:58px}
+#custom .actions {gap:7px}
+#custom .actions .button {min-height:36px;padding:0 11px}
+#issues>div {display:flex;align-items:center;gap:11px;flex-wrap:wrap;margin:12px 0}
+#issues label {display:flex;gap:5px;align-items:center;font-size:13px}
+#blindTest::backdrop {background:#080911ed;backdrop-filter:blur(32px)}
+#blindTest .panelBody {gap:12px}
+#blindTest #verdict {color:var(--red)}
+#custom .bottom {position:sticky;bottom:-26px;background:var(--panel);z-index:6;padding:12px 0 16px;margin:12px 0 -16px}
+[data-theme=prism] #custom .bottom {background:#101012}
+#custom {scrollbar-width:thin}
+@media(max-height:790px) and (min-width:701px){
+ #custom {padding:12px 26px 16px}
+ .editing {margin:7px 0}
+ .recipe {margin:8px 0;padding:7px 0}
+ #custom #scrub {height:66px;margin-top:31px}
+ .editor {margin-top:10px;padding-top:12px}
+ #custom .fields {margin-top:12px;row-gap:8px}
+ #custom .bottom {bottom:-16px}
+}
+@media(max-width:700px) {
+ .recipe {flex-wrap:wrap;gap:5px;font-size:12px}
+ .recipe .repetitions {margin-left:0;flex-basis:auto}
+ .recipe label:first-child {flex:1;min-width:120px}
+ .recipe select {flex:1;width:60px}
+ #presetName {width:86px}
+ .recipe small {font-size:11px}
+ #custom .actions {grid-template-columns:.68fr 1fr 1fr}
+ #custom .actions .button {font-size:13px;padding-inline:7px}
+ #custom .bottom {bottom:-24px}
+ #custom .fields {gap:10px}
+ #custom #scrub {height:62px;margin-top:33px}
+ #custom .editing {margin-top:9px}
+ #custom .editor {padding-top:12px;margin-top:10px}
+}

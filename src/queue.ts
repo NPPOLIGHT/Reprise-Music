@@ -1,0 +1,465 @@
+import { button, byId, icon, input, message, time } from './ui.ts'
+import { jacket } from './art.ts'
+import Sortable from 'sortablejs'
+import {Catalog,ref,registered,portableEntries} from './catalog.ts'
+import {Playlists} from './playlists.ts'
+import {PlayOrder,move} from './order.ts'
+import {libraryTools} from './library-menu.ts'
+import {action,confirmAction,sheet} from './dialogs.ts'
+import { android, hosted, sendHost, onHost, watchImports, pickFiles, forget } from './native.ts'
+import type { Entry } from './loader.ts'
+
+const names={demo:'循环试听集',local:'本地音乐',liked:'我喜欢的音乐',recent:'最近播放'}
+type View=keyof typeof names|'playlist'
+function list(key:string):string[] {
+  try {
+    const ids=JSON.parse(localStorage.getItem('reprise.'+key)??'[]')
+    return Array.isArray(ids)?ids.filter(x=>typeof x==='string'):[]
+  } catch { return [] }
+}
+function save(key:string,ids:string[]) {
+  try {localStorage.setItem('reprise.'+key,JSON.stringify(ids))} catch { /* session only */ }
+}
+
+export function makeQueue(
+  load:(entry:Entry,play:boolean)=>Promise<boolean>,current:()=>Entry|undefined,
+  isPlaying:()=>boolean,enableList:()=>void,
+  context:()=>{mode:string;time:number;remaining?:number},restore:(last:{time?:number;mode?:string;remaining?:number})=>void
+) {
+  const demos:Entry[]=[
+    {id:'tide',demo:'tide',name:'潮汐之外',artist:'余韵',album:'循环试听集',seconds:64.8,rate:48000,kind:'MP3'},
+    {id:'glass',demo:'glass',name:'玻璃花房',artist:'余韵',album:'循环试听集',seconds:43.2,rate:32000,kind:'MP3'},
+    {id:'metro',demo:'metro',name:'凌晨快车',artist:'余韵',album:'循环试听集',seconds:42.24,rate:32000,kind:'MP3'}
+  ]
+  for(const item of demos) item.key='reprise.v1.'+item.demo
+  const images=new Map<string,string>()
+  const catalog=new Catalog(), order=new PlayOrder()
+  let lookup=new Map<string,Entry>()
+  let all:Entry[]=[]
+  let liked=new Set(list('likes'))
+  let recent=list('recent')
+  let view:View='demo',busy=false
+  let selecting=false, checked=new Set<string>()
+  const drawer=byId<HTMLDialogElement>('drawer')
+  const picker=input('files'), search=input('find')
+  picker.accept+=',.lrc'
+  const folder=document.createElement('input')
+  folder.type='file';folder.multiple=true;folder.setAttribute('webkitdirectory','')
+  folder.hidden=true;folder.id='folderFiles';document.body.append(folder)
+  const batch=document.createElement('div')
+  batch.id='batch';batch.hidden=true
+  byId('songs').parentElement!.before(batch)
+  const manager=new Playlists(()=>all,changed=>{
+    if (changed) {
+      liked=new Set(list('likes'))
+      publishCatalog()
+      window.dispatchEvent(new Event('reprise-settings'))
+    }
+    if(view==='playlist' && !manager.shown)view='local'
+    render()
+  },()=>[...liked],()=>show('playlist'))
+  function publishCatalog() {
+    if(!android)return
+    const songs=all.filter(e=>!e.missing).map(e=>({
+      id:ref(e),title:e.name.slice(0,120),artist:e.artist?.slice(0,100)??'未知歌手',
+      group:e.demo?'demo':'local',liked:liked.has(ref(e))
+    }))
+    sendHost('catalog:'+JSON.stringify(songs))
+  }
+  function remap() {
+    all=[...demos,...catalog.all]
+    lookup=new Map()
+    for (const entry of all) {lookup.set(entry.id,entry);lookup.set(ref(entry),entry)}
+    const id=(key:string)=>lookup.has(key)?ref(lookup.get(key)!):key
+    recent=[...new Set(recent.map(id))]
+    liked=new Set([...liked].map(id))
+    save('likes',[...liked]);save('recent',recent)
+    publishCatalog()
+  }
+  function resolve(ids:string[]) {
+    return ids.map(k=>lookup.get(k)).filter((e):e is Entry=>!!e)
+  }
+  const available=()=>new Set(all.filter(t=>!t.missing).map(ref))
+  function state() {
+    try {
+      const saved=JSON.parse(localStorage.getItem('reprise.session')??'{}')
+      return saved??{}
+    } catch {return {}}
+  }
+  // A detached drive may be missing for several launches. Never let the
+  // paused fallback track overwrite its queue, remaining jumps or cursor.
+  let waitingFor:string|undefined
+  function snapshot() {
+    const e=current()
+    if (!started || waitingFor || !e || !order.ids.length || window.parent!==window) return
+    try {localStorage.setItem('reprise.session',JSON.stringify({...order.snapshot(),song:ref(e),...context()}))}catch{}
+  }
+  function cover(entry:Entry) {
+    let image=images.get(entry.id)
+    if (!image && entry.demo) {
+      const canvas=document.createElement('canvas')
+      jacket(canvas,entry.demo)
+      image=canvas.toDataURL('image/jpeg',0.9)
+      images.set(entry.id,image)
+    }
+    return image
+  }
+  function imageFor(entry:Entry) {
+    const art=cover(entry)
+    if (art) {
+      const img=new Image()
+      img.alt='';img.src=art;img.dataset.cover=entry.id
+      return img
+    }
+    const tile=document.createElement('span')
+    tile.className='tile';tile.append(icon('file'))
+    return tile
+  }
+  function toggleLike(e:Entry) {
+    const id=ref(e)
+    if (liked.has(id)) liked.delete(id)
+    else liked.add(id)
+    save('likes',[...liked]);publishCatalog();render()
+  }
+  function entries() {
+    const songs=view==='local'?catalog.all:view==='demo'?demos:view==='playlist'?resolve(manager.shown?.ids??[]):
+      resolve(view==='liked'?[...liked].reverse():recent)
+    const query=search.value.trim().toLowerCase()
+    return query ? songs.filter(e=>[e.name,e.artist,e.album,e.filename,e.path].join(' ').toLowerCase().includes(query)):songs
+  }
+  let loadTicket=0
+  async function navigate(entry:Entry,play:boolean,previous:ReturnType<PlayOrder['snapshot']>) {
+    const ticket=++loadTicket
+    const ok=await load(entry,play)
+    if(ticket!==loadTicket)return
+    if(!ok) order.restore(previous)
+    else waitingFor=undefined
+    snapshot();render()
+  }
+  function choose(entry:Entry,collection?:Entry[]) {
+    if (entry.missing) {message('歌曲暂时离线，连接原目录后刷新曲库。');return}
+    if (drawer.open) drawer.close()
+    const previous=order.snapshot(),last=current()
+    if (last && ref(last)!==ref(entry))order.remember(ref(last))
+    if(collection)order.set(collection.map(ref))
+    else {order.pending=[];order.future=[]}
+    void navigate(entry,true,previous)
+  }
+  function nextUp(items:Entry[]) {
+    const playing=current()
+    const next=items.filter(t=>!t.missing&&(!playing||ref(t)!==ref(playing))).map(ref)
+    if(!next.length) {message('请选择其他可用歌曲。');return}
+    order.putNext(playing?ref(playing):'',next)
+    snapshot();render()
+    message('已加入下一首。列表或随机播放会自动接续，单曲循环时点下一首切换。')
+  }
+  function removeFiles(files:Entry[]) {
+    const active=current()
+    for(const entry of files) {
+      if (entry.demo) continue
+      if (!entry.root) forget(entry)
+      catalog.hide(entry)
+      order.ids=order.ids.filter(id=>id!==ref(entry))
+    }
+    remap()
+    if(!order.ids.length) order.set((catalog.all.some(e=>!e.missing)?catalog.all:demos).map(ref))
+    if(active&&files.some(e=>ref(e)===ref(active)))void load(resolve(order.ids).find(e=>!e.missing)??demos[0],false)
+    render();message('已移出本地音乐，原文件和循环方案已保留。')
+  }
+  function options(entry:Entry,compact:boolean) {
+    const {close,body}=sheet('songMenu',entry.name)
+    body.append(action('下一首播放','next',()=>{close();nextUp([entry])},'nextUp'),
+      action('加入歌单','plus',()=>{close();manager.add([entry])},'addToList'),
+      action(liked.has(ref(entry))?'取消喜欢':'喜欢歌曲','select',()=>{close();toggleLike(entry)}))
+    if(compact || view==='playlist') {
+      const ordered=compact?order.ids:manager.shown!.ids
+      const i=ordered.indexOf(ref(entry))
+      for(const d of [-1,1]) {
+        const step=action(d===-1?'上移':'下移',d===-1?'up':'down',()=>{
+          close()
+          const changed=move(ordered,i,i+d)
+          if(compact) {order.ids=changed;order.pending=[];snapshot();drawQueue()}
+          else manager.order(changed)
+        })
+        step.disabled=i+d<0||i+d>=ordered.length;body.append(step)
+      }
+      if (!compact || current()!==entry) body.append(action(compact?'从队列移除':'从歌单移除','trash',()=>{
+        close()
+        if(compact) {order.ids=ordered.filter(id=>id!==ref(entry));snapshot();render()}
+        else manager.remove([ref(entry)])
+      }))
+    } else if(view==='local') {
+      body.append(action('从音乐库移除','trash',()=>{close();removeFiles([entry])},'removeLocal'))
+    }
+  }
+  function line(entry:Entry,index:number,collection:Entry[],compact=false) {
+    const active=current() && ref(entry)===ref(current()!)
+    const row=document.createElement('li')
+    row.dataset.id=ref(entry)
+    row.className=(compact?'queueRow':'song')+(active?' current':'')+(entry.missing?' offline':'')
+    const ordered=compact || (view==='playlist'&&!search.value&&!selecting)
+    const orderCell=document.createElement('span')
+    orderCell.className='order'
+    if (active && isPlaying()) orderCell.append(icon('now'))
+    else orderCell.textContent=String(index+1).padStart(2,'0')
+    const pick=document.createElement('button')
+    pick.className=compact?'item':'songButton'
+    pick.title=entry.filename??entry.name
+    const info=document.createElement('span')
+    info.className=compact?'songText':'trackData'
+    const song=document.createElement('span')
+    song.textContent=(entry.missing?'[离线] ':'')+entry.name
+    const subtitle=document.createElement('small')
+    subtitle.textContent=entry.artist||'未知歌手'
+    info.append(song,subtitle)
+    pick.append(imageFor(entry),info)
+    row.onclick=()=>{
+      if(!compact && selecting) {
+        const id=ref(entry)
+        if (checked.has(id))checked.delete(id);else checked.add(id)
+        render();return
+      }
+      choose(entry,compact?undefined:collection)
+    }
+    if(ordered){
+      const grip=action('拖动排序','grip',()=>{},'',true)
+      grip.classList.add('grip')
+      row.append(grip)
+    } else if(selecting) {
+      const box=document.createElement('input')
+      box.type='checkbox';box.checked=checked.has(ref(entry));box.setAttribute('aria-label','选择 '+entry.name)
+      row.append(box)
+    } else row.append(orderCell)
+    row.append(pick)
+    const more=action('更多 · '+entry.name,'more',()=>options(entry,compact),'',true)
+    more.classList.add('rowMore')
+    if (compact) {row.append(more);return row}
+    for (const [key,value] of [['pcArtist',entry.artist||'未知歌手'],['pcAlbum',entry.album||'未知专辑'],
+        ['pcTime',entry.seconds?time(entry.seconds):'–']]) {
+      const label=document.createElement('span')
+      label.className=key;label.textContent=value;label.title=value;row.append(label)
+    }
+    const like=document.createElement('button')
+    const on=liked.has(ref(entry))
+    like.className='icon likeRow'+(on?' isLiked':'')
+    like.title=on?'取消喜欢':'喜欢'
+    like.setAttribute('aria-label',like.title+' '+entry.name)
+    like.append(icon('heart'))
+    like.onclick=e=>{e.stopPropagation();toggleLike(entry)}
+    row.append(like,more)
+    return row
+  }
+  function batchBar() {
+    batch.hidden=!selecting
+    if (!selecting)return
+    const selected=()=>resolve([...checked])
+    const take=()=>{const result=selected();selecting=false;checked.clear();render();return result}
+    const full=entries().every(e=>checked.has(ref(e)))
+    const all=action(full?'取消全选':'全选','select',()=>{
+      for(const e of entries())if(full)checked.delete(ref(e));else checked.add(ref(e))
+      render()
+    })
+    const into=action('加入歌单 · '+checked.size,'plus',()=>manager.add(take()),'batchPlaylist')
+    const next=action('下一首播放','next',()=>nextUp(take()),'batchNext')
+    const drop=action(view==='local'?'移出曲库':'移出歌单','trash',()=>{
+      confirmAction('移除所选项目','只修改列表，保留原文件。',()=>{
+        if(view==='local')removeFiles(take())
+        else manager.remove(take().map(ref))
+      })
+    })
+    into.disabled=next.disabled=drop.disabled=!checked.size
+    drop.hidden=view!=='local'&&view!=='playlist'
+    const favorite=action('喜欢','select',()=>{for(const e of take())liked.add(ref(e));save('likes',[...liked]);publishCatalog();render()})
+    favorite.disabled=!checked.size
+    const finish=action('完成','forward',take)
+    batch.replaceChildren(all,into,next,favorite,drop,finish)
+  }
+  function render() {
+    document.querySelectorAll<HTMLButtonElement>('[data-view]').forEach(btn=>{
+      btn.classList.toggle('active',btn.dataset.view===view)
+      btn.setAttribute('aria-pressed',String(btn.dataset.view===view))
+    })
+    for(const id of ['navLists','mobileLists'])button(id).classList.toggle('active',view==='playlist')
+    const active=current()
+    const rows=entries()
+    byId('heading').textContent=(view==='playlist'?manager.shown?.name:names[view])||'我的歌单'
+    const total=rows.every(e=>e.seconds)?rows.reduce((s,e)=>s+e.seconds!,0):0
+    const offline=rows.filter(e=>e.missing).length
+    byId('summary').textContent=rows.length+' 首歌曲'+(total?'　·　'+time(total):'')+
+      (offline?' · '+offline+' 首离线':'')
+    const img=byId<HTMLImageElement>('collectionCover')
+    img.src=cover(rows[0]??demos[0]) ?? cover(demos[0])!
+    img.dataset.cover=rows[0]?.id??'tide'
+    button('playAll').disabled=!rows.some(e=>!e.missing)
+    byId('songs').replaceChildren(...rows.map((entry,i)=>line(entry,i,rows)))
+    byId('songs').classList.toggle('selecting',selecting)
+    const empty=byId('empty')
+    empty.hidden=!!rows.length
+    empty.querySelector('p')!.textContent=search.value?'没有找到匹配的歌曲':
+      view==='liked'?'点按歌曲旁的爱心，把喜欢的音乐收藏到这里。':
+      view==='recent'?'播放过的歌曲将出现在这里。':
+      view==='playlist'?'请从本地音乐或试听集中将歌曲加入此歌单。':'从设备上选择歌曲或文件夹。'
+    button('emptyAdd').hidden=view!=='local'||!!search.value
+    addFolder.hidden=view!=='local' || !!search.value
+    const on=active && liked.has(ref(active))
+    button('like').classList.toggle('isLiked',!!on)
+    button('like').setAttribute('aria-pressed',String(!!on))
+    button('like').title=on?'取消喜欢':'喜欢当前歌曲'
+    byId('total').textContent=String(resolve(order.ids).length)
+    if (drawer.open)drawQueue()
+    batchBar()
+  }
+  function drawQueue() {
+    const rows=resolve(order.ids)
+    byId('tracks').replaceChildren(...rows.map((e,i)=>line(e,i,rows,true)))
+  }
+  function show(viewName:View) {
+    search.value='';selecting=false;checked.clear();view=viewName
+    document.querySelector('main')!.scrollTop=0
+    render()
+  }
+  async function add(items:Entry[],kind:'add'|'native'|'folder',refresh=false) {
+    if (busy) {message('曲库正在更新，稍后再试。');return}
+    if (!items.length && kind!=='native') {message('没有找到支持的音乐文件。');return}
+    busy=true
+    const label=byId('libraryState')
+    label.hidden=false
+    label.textContent='读取曲库…'
+    const progress=(n:number,total:number)=>{label.textContent='正在检查 '+n+' / '+total}
+    try {
+      const result=kind==='native'?await catalog.refresh(false,progress):await catalog.index(items,kind,false,progress)
+      remap()
+      if(kind==='native'||kind==='folder')message(catalog.status)
+      const keep=current()&&lookup.get(ref(current()!))
+      if(keep&&!keep.missing) {
+        const prior=current()!
+        Object.assign(prior,keep)
+        window.dispatchEvent(new Event('reprise-reconnect'))
+      }
+      show('local')
+      const returned=waitingFor?lookup.get(waitingFor):undefined
+      if (returned && !returned.missing && !isPlaying()) {
+        const saved=state(),ticket=++loadTicket
+        if (await load(returned,false) && ticket===loadTicket) {
+          order.restore(saved)
+          restore(saved)
+          waitingFor=undefined
+          snapshot();render()
+          message('已重连上次的歌曲，保留了队列和播放位置。')
+        }
+      } else if (!refresh && result.selected.length) {
+        const previous=order.snapshot()
+        order.set(catalog.all.map(ref))
+        await navigate(result.selected[0],isPlaying(),previous)
+      } else if (refresh && !current() && result.selected.length) {
+        order.set(catalog.all.map(ref))
+        await navigate(result.selected[0],false,order.snapshot())
+      }
+    } catch(err) {message((err as Error).message)}
+    finally {busy=false;label.hidden=true}
+  }
+  const label=document.createElement('span')
+  label.id='libraryState';label.hidden=true;label.setAttribute('role','status')
+  document.body.append(label)
+  function rememberPlayed(e:Entry) {
+    waitingFor=undefined
+    const key=ref(e)
+    recent=[key,...recent.filter(id=>id!==key)].slice(0,100)
+    save('recent',recent);snapshot()
+  }
+  function updated(entry:Entry,picture:string) {
+    for(const id of images.keys()) if (!demos.some(d=>d.id===id)) images.delete(id)
+    images.set(entry.id,picture);render();snapshot()
+  }
+  function step(amount:number,random=context().mode==='shuffle') {
+    const before=order.snapshot(),e=current()
+    const key=order.route(e?ref(e):'',amount,random,available())
+    const next=key?lookup.get(key):undefined
+    if (next)void navigate(next,true,before)
+    else message('队列内没有已连接的歌曲。')
+  }
+  const browse=()=>pickFiles(picker)
+  const chooseFolder=()=>{if(hosted)sendHost('folder');else folder.click()}
+  button('emptyAdd').onclick=button('open').onclick=browse
+  const addFolder=action('添加文件夹','folder',chooseFolder,'addFolder')
+  byId('emptyAdd').after(addFolder)
+  picker.onchange=()=>{void add(portableEntries(Array.from(picker.files??[])),'add');picker.value=''}
+  folder.onchange=()=>{void add(portableEntries(Array.from(folder.files??[])),'folder');folder.value=''}
+  watchImports(items=>void add(registered(items),'add'))
+  onHost(cmd=>{
+    if(cmd==='folderReady')void add([],'native',true)
+    if(cmd.startsWith('car:')) {
+      const song=lookup.get(cmd.slice(4))
+      if(song) choose(song,all.filter(e=>!!e.demo===!!song.demo&&!e.missing))
+    }
+  })
+  libraryTools({addFiles:browse,folder:chooseFolder,refresh:()=>hosted?add([],'native',true):chooseFolder(),
+    lists:()=>manager.choose(),transfer:()=>manager.transfer(),select:()=>{
+      if(!byId('detail').hidden)button('collapse').click()
+      selecting=true;render()
+    },exportM3u:()=>manager.exportVisible(byId('heading').textContent??'歌曲',entries()),
+    importM3u:()=>manager.readM3u(),current,status:()=>catalog.status})
+  const setup=(id:string,compact:boolean)=>{
+    new Sortable(byId(id),{handle:'.grip',animation:140,ghostClass:'dragging',forceFallback:true,
+      onEnd(e){
+        if(e.oldIndex===undefined || e.newIndex===undefined)return
+        const ids=Array.from(byId(id).children).map(el=>(el as HTMLElement).dataset.id!)
+        if(compact){order.ids=ids;order.pending=[];snapshot();drawQueue()}
+        else if(view==='playlist'&&!search.value) manager.order(ids)
+      }})
+  }
+  setup('tracks',true);setup('songs',false)
+  search.oninput=render
+  document.querySelectorAll<HTMLButtonElement>('[data-view]').forEach(btn=>{
+    btn.onclick=()=>show(btn.dataset.view as View)
+  })
+  button('like').onclick=()=>{const e=current();if (e)toggleLike(e)}
+  button('queue').onclick=()=>{drawQueue();drawer.showModal()}
+  button('close').onclick=()=>drawer.close()
+  drawer.onclick=e=>{
+    const rect=drawer.getBoundingClientRect()
+    if (e.target===drawer && (e.clientX<rect.left || e.clientY<rect.top)) drawer.close()
+  }
+  button('playAll').onclick=()=>{
+    const rows=entries().filter(e=>!e.missing)
+    if(rows.length) { enableList();choose(rows[0],rows) }
+  }
+  const drop=byId('drop')
+  window.ondragover=e=>{e.preventDefault();if(e.dataTransfer?.types.includes('Files'))drop.hidden=false}
+  window.ondragleave=e=>{if(!e.relatedTarget) drop.hidden=true}
+  window.ondrop=e=>{
+    e.preventDefault();drop.hidden=true
+    if(!document.querySelector('dialog[open]')) void add(portableEntries(Array.from(e.dataTransfer?.files??[])),'add')
+  }
+  let started=false
+  async function start() {
+    const last=state()
+    await catalog.restore()
+    if(hosted){
+      const bar=byId('libraryState')
+      try {await catalog.refresh(false,(i,n)=>{if(n>8){bar.hidden=false;bar.textContent='索引 '+i+' / '+n}})}
+      catch { message('存储暂时不可用，已保留歌曲和接点。') }
+      finally {bar.hidden=true}
+    }
+    remap()
+    order.restore(last)
+    const resume=lookup.get(last.song)
+    if (resume?.missing) waitingFor=ref(resume)
+    const initial=resume && !resume.missing ? resume : catalog.all.find(e=>!e.missing)??demos[0]
+    if(!order.ids.includes(ref(initial)))order.set((initial.demo?demos:catalog.all).map(ref))
+    show(!waitingFor && initial.demo?'demo':'local')
+    const ticket=loadTicket
+    if(await load(initial,false)) {
+      if(resume===initial && ticket===loadTicket) restore(last)
+    } else if(ticket===loadTicket && !current()) {
+      order.set(demos.map(ref));show('demo');await load(demos[0],false)
+    }
+    started=true
+    snapshot()
+    if(hosted) sendHost('ready')
+  }
+  setInterval(()=>{if(started && isPlaying())snapshot()},5000)
+  document.addEventListener('visibilitychange',()=>{if(started)snapshot()})
+  window.addEventListener('pagehide',()=>{if(started)snapshot()})
+  return {step,start,rememberPlayed,updated,cover,render,snapshot}
+}

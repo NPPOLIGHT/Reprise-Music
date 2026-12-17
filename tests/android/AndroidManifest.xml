@@ -1,0 +1,8 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="local.reprise.testclient">
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36"/>
+    <queries><package android:name="local.reprise.player"/></queries>
+    <instrumentation android:name=".HeadsetProbe" android:targetPackage="local.reprise.player"/>
+    <application android:theme="@android:style/Theme.Material.NoActionBar" android:label="Reprise lab">
+        <activity android:name=".Probe" android:exported="true"/>
+    </application>
+</manifest>
