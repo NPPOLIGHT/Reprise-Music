@@ -81,14 +81,17 @@
     </div>
     <div class="centerControls">
       <div class="buttons">
-        <label class="picker mode" id="modeLabel" title="单曲循环">
-          <i data-i="repeat"></i>
+        <label class="picker mode" id="modeLabel" title="列表循环">
+          <i data-i="nextList"></i>
           <select aria-label="播放模式" id="mode">
-            <option value="body">单曲循环</option><option value="list">列表循环</option>
-            <option value="shuffle">随机播放</option><option value="whole">整曲循环</option>
+            <option value="list">列表循环</option>
+            <option value="whole">单曲循环</option>
+            <option value="shuffle">随机播放</option>
             <option value="once">听到结尾</option>
           </select>
         </label>
+        <button id="infinite" type="button" class="icon mode" aria-pressed="false"
+          aria-label="无限循环" title="开启无限循环 · 按接点回跳"><i data-i="infinity"></i></button>
         <button id="prev" class="icon filled" aria-label="上一首" title="上一首"><i data-i="prev"></i></button>
         <button id="play" class="icon play filled" aria-label="播放" title="播放（空格）"><i data-i="play"></i></button>
         <button id="next" class="icon filled" aria-label="下一首" title="下一首"><i data-i="next"></i></button>
@@ -101,7 +104,7 @@
       </div>
     </div>
     <div class="extra">
-      <button id="customize" class="button" title="自定义当前歌曲的循环区间"><i data-i="infinity"></i>自定义循环</button>
+      <button id="customize" class="button" title="自定义当前歌曲的循环区间"><i data-i="trim"></i>自定义循环</button>
       <div class="volume"><button class="icon" id="mute" title="静音" aria-label="静音"><i data-i="volume"></i></button>
         <input class="range" type="range" min="0" max="100" value="75" id="volume" aria-label="音量"><output id="volumeHint" for="volume" aria-hidden="true">75%</output></div>
     </div>
@@ -176,7 +179,7 @@
     <div class="drawerHead"><h2 id="listTitle">播放列表 <small id="total"></small></h2><button class="icon" id="close" aria-label="关闭队列"><i data-i="close"></i></button></div>
     <ul id="tracks"></ul>
   </dialog>
-  <div id="loading" role="status" hidden>正在分析歌曲…</div>
+  <div id="loading" role="status" hidden>正在加载音乐…</div>
   <div id="drop" hidden>松开以添加本地音乐</div>
   <div id="message" role="alert" hidden></div>
   <script>/*APP*/</script>

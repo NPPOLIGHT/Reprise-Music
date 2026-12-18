@@ -1,9 +1,11 @@
 import { button, byId, icon, input, message, time } from './ui.ts'
+import {isBuffering} from './stream.ts'
 import {Covers} from './covers.ts'
 import {indexAlbums,type Album} from './albums.ts'
 import {InvalidNcm} from './ncm.ts'
 import Sortable from 'sortablejs'
 import {Catalog,externalOnly,playable,ref,registered,portableEntries} from './catalog.ts'
+import {playlistNav} from './playlist-nav.ts'
 import {Playlists} from './playlists.ts'
 import {PlayOrder,move} from './order.ts'
 import {libraryTools} from './library-menu.ts'
@@ -25,7 +27,7 @@ function save(key:string,ids:string[]) {
 }
 
 export function makeQueue(
-  load:(entry:Entry,play:boolean)=>Promise<boolean>,current:()=>Entry|undefined,
+  openTrack:(entry:Entry,play:boolean)=>Promise<boolean>,current:()=>Entry|undefined,
   isPlaying:()=>boolean,enableList:()=>void,
   context:()=>{mode:string;time:number;remaining?:number},restore:(last:{time?:number;mode?:string;remaining?:number})=>void
 ) {
@@ -35,7 +37,12 @@ export function makeQueue(
     {id:'metro',demo:'metro',name:'凌晨快车',artist:'余韵',album:'循环试听集',seconds:42.24,rate:32000,kind:'MP3'}
   ]
   for(const item of demos) item.key='reprise.v1.'+item.demo
-  const pictures=new Covers()
+  const pictures=new Covers(isBuffering)
+  async function load(entry:Entry,play:boolean) {
+    const release=play?pictures.prioritizeAudio():undefined
+    try {return await openTrack(entry,play)}
+    finally {release?.()}
+  }
   let albums=indexAlbums(demos)
   let album:Album|undefined
   let origin:{view:LibraryView;query:string;scroll:number;table:number;song:string}|undefined
@@ -64,9 +71,13 @@ export function makeQueue(
       publishCatalog()
       window.dispatchEvent(new Event('reprise-settings'))
     }
+    navigation.rebuild()
     if(view==='playlist' && !manager.shown)view='local'
     render()
   },()=>[...liked],()=>show('playlist'))
+  const navigation=playlistNav(manager,pictures,
+    list=>{for(const id of list.ids){const e=lookup.get(id);if(e)return e}},
+    (img,e,large)=>pictures.bind(img,e,albums.of(e),large))
   function publishCatalog() {
     if(!android)return
     const songs=all.filter(playable).map(e=>({
@@ -81,6 +92,7 @@ export function makeQueue(
     pictures.reset()
     lookup=new Map()
     for (const entry of all) {lookup.set(entry.id,entry);lookup.set(ref(entry),entry)}
+    navigation.rebuild()
     const id=(key:string)=>lookup.has(key)?ref(lookup.get(key)!):key
     recent=[...new Set(recent.map(id))]
     liked=new Set([...liked].map(id))
@@ -100,13 +112,16 @@ export function makeQueue(
   // A detached drive may be missing for several launches. Never let the
   // paused fallback track overwrite its queue, remaining jumps or cursor.
   let waitingFor:string|undefined
+  // The cursor can move several times before the decoder finishes. Only
+  // commit the resulting queue together with the song that actually loaded.
+  let navigating:{entry:Entry;previous:ReturnType<PlayOrder['snapshot']>}|undefined
   function snapshot() {
     const e=current()
-    if (!started || waitingFor || !e || !order.ids.length || window.parent!==window) return
+    if (!started || navigating || waitingFor || !e || !order.ids.length || window.parent!==window) return
     try {localStorage.setItem('reprise.session',JSON.stringify({...order.snapshot(),song:ref(e),...context()}))}catch{}
   }
   function cover(entry:Entry) {
-    return pictures.jacket(entry.demo??albums.of(entry)?.id??ref(entry))
+    return pictures.peek(entry)??pictures.jacket(entry.demo??'placeholder')
   }
   function openAlbum(entry:Entry) {
     const target=albums.of(entry)
@@ -165,11 +180,14 @@ export function makeQueue(
   let loadTicket=0
   async function navigate(entry:Entry,play:boolean,previous:ReturnType<PlayOrder['snapshot']>) {
     const ticket=++loadTicket
+    const original=navigating?.previous??previous
+    navigating={entry,previous:original}
     const ok=await load(entry,play)
     if(ticket!==loadTicket)return
-    if(!ok) order.restore(previous)
+    navigating=undefined
+    if(!ok) order.restore(original)
     else waitingFor=undefined
-    snapshot();render()
+    snapshot();paintPlayback()
   }
   function choose(entry:Entry,collection?:Entry[]) {
     if (entry.missing) {message('歌曲暂时离线，连接原目录后刷新曲库。');return}
@@ -178,7 +196,7 @@ export function makeQueue(
       return
     }
     if (drawer.open) drawer.close()
-    const previous=order.snapshot(),last=current()
+    const previous=navigating?.previous??order.snapshot(),last=current()
     if (last && ref(last)!==ref(entry))order.remember(ref(last))
     if(collection)order.set(collection.filter(e=>!externalOnly(e)).map(ref))
     else {order.pending=[];order.future=[]}
@@ -202,7 +220,13 @@ export function makeQueue(
     }
     remap()
     if(!order.ids.length) order.set((catalog.all.some(playable)?catalog.all:demos).filter(e=>!externalOnly(e)).map(ref))
-    if(active&&files.some(e=>ref(e)===ref(active)))void load(resolve(order.ids).find(playable)??demos[0],false)
+    const removed=(entry?:Entry)=>entry && files.some(e=>ref(e)===ref(entry))
+    if(navigating) {
+      navigating.previous.ids=navigating.previous.ids.filter(id=>!files.some(e=>ref(e)===id))
+    }
+    if(removed(navigating?.entry) || (!navigating && removed(active))) {
+      void navigate(resolve(order.ids).find(playable)??demos[0],false,order.snapshot())
+    }
     render();message('已移出本地音乐，原文件和循环方案已保留。')
   }
   function options(entry:Entry,compact:boolean) {
@@ -240,11 +264,7 @@ export function makeQueue(
     const orderCell=document.createElement('span')
     orderCell.className='order'
     const number=String(index+1).padStart(2,'0')
-    if (active) {
-      const n=document.createElement('span')
-      n.textContent=number
-      orderCell.append(n,icon('now'))
-    } else orderCell.textContent=number
+    paintNumber(orderCell,number,!!active)
     const pick=document.createElement('button')
     pick.className=compact?'item':'songButton'
     pick.title=entry.filename??entry.name
@@ -335,12 +355,42 @@ export function makeQueue(
     const finish=action('完成','forward',take)
     batch.replaceChildren(all,into,next,favorite,drop,finish)
   }
+  function paintNumber(cell:Element,number:string,active:boolean) {
+    if(!active){cell.textContent=number;return}
+    const n=document.createElement('span')
+    n.textContent=number
+    cell.replaceChildren(n,icon('now'))
+  }
+  function paintPlayback() {
+    // Preserve the live song buttons, focus, thumbnails and scroll containers.
+    // A load can finish long after the listener has scrolled somewhere else.
+    const active=current(),id=active && ref(active)
+    for(const container of [byId('songs'),...(drawer.open?[byId('tracks')]:[])]) {
+      const before=container.querySelector<HTMLElement>('.current')
+      const after=id?[...container.children].find(el=>(el as HTMLElement).dataset.id===id):undefined
+      if(before===after)continue
+      for(const row of [before,after]){
+        if(!row)continue
+        row.classList.toggle('current',row===after)
+        const cell=row.querySelector('.order')
+        if(cell)paintNumber(cell,cell.textContent??'',row===after)
+      }
+    }
+    refreshDock(active)
+  }
+  function refreshDock(active?:Entry) {
+    const on=active && liked.has(ref(active))
+    button('like').classList.toggle('isLiked',!!on)
+    button('like').setAttribute('aria-pressed',String(!!on))
+    button('like').title=on?'取消喜欢':'喜欢当前歌曲'
+    byId('total').textContent=String(resolve(order.ids).length)
+  }
   function render() {
+    const scroll=main.scrollTop,inner=table.scrollTop
     document.querySelectorAll<HTMLButtonElement>('[data-view]').forEach(btn=>{
       btn.classList.toggle('active',btn.dataset.view===view)
       btn.setAttribute('aria-pressed',String(btn.dataset.view===view))
     })
-    for(const id of ['navLists','mobileLists'])button(id).classList.toggle('active',view==='playlist')
     const active=current()
     const rows=entries()
     const detail=view==='album'?album:undefined
@@ -358,9 +408,7 @@ export function makeQueue(
     const year=detail?.year?detail.year+' 年 · ':''
     byId('summary').textContent=year+rows.length+(detail?' 首本地歌曲':' 首歌曲')+(total?' · '+time(total):'')+
       (offline?' · '+offline+' 首离线':'')+(external?' · '+external+' 首格式不支持':'')
-    const img=byId<HTMLImageElement>('collectionCover')
-    const first=detail?.tracks[0]??rows[0]??demos[0]
-    pictures.bind(img,first,albums.of(first),true)
+    navigation.update(view==='playlist',detail?.tracks[0]??rows[0]??demos[0])
     button('playAll').disabled=!rows.some(playable)
     pictures.release(byId('songs'))
     byId('songs').replaceChildren(...rows.map((entry,i)=>line(entry,i,rows)))
@@ -373,13 +421,11 @@ export function makeQueue(
       view==='playlist'?'请从本地音乐或试听集中将歌曲加入此歌单。':'从设备上选择歌曲或文件夹。'
     button('emptyAdd').hidden=view!=='local'||!!search.value
     addFolder.hidden=view!=='local' || !!search.value
-    const on=active && liked.has(ref(active))
-    button('like').classList.toggle('isLiked',!!on)
-    button('like').setAttribute('aria-pressed',String(!!on))
-    button('like').title=on?'取消喜欢':'喜欢当前歌曲'
-    byId('total').textContent=String(resolve(order.ids).length)
+    refreshDock(active)
     if (drawer.open)drawQueue()
     batchBar()
+    if(scroll)main.scrollTop=scroll
+    if(inner)table.scrollTop=inner
   }
   function drawQueue() {
     pictures.release(byId('tracks'))
@@ -412,7 +458,7 @@ export function makeQueue(
       }
       show('local')
       const returned=waitingFor?lookup.get(waitingFor):undefined
-      if (returned && playable(returned) && !isPlaying()) {
+      if (returned && playable(returned) && !isPlaying() && !navigating) {
         const saved=state(),ticket=++loadTicket
         if (await load(returned,false) && ticket===loadTicket) {
           order.restore(saved)
@@ -441,16 +487,16 @@ export function makeQueue(
     if(recent[0]!==key){
       recent=[key,...recent.filter(id=>id!==key)].slice(0,100)
       save('recent',recent)
-      if(view==='recent')render()
+      // Apply the new order when revisiting Recent, without moving a row under the pointer.
     }
-    snapshot()
   }
   function updated() {
-    render();snapshot()
+    if(!navigating)paintPlayback()
   }
   function step(amount:number,random=context().mode==='shuffle') {
-    const before=order.snapshot(),e=current()
-    const key=order.route(e?ref(e):'',amount,random,available())
+    const before=navigating?.previous??order.snapshot(),e=current()
+    const from=navigating?.entry??e
+    const key=order.route(from?ref(from):'',amount,random,available(),Math.random,e?ref(e):'')
     const next=key?lookup.get(key):undefined
     if (next)void navigate(next,true,before)
     else message('队列内没有已连接的歌曲。')

@@ -37,7 +37,7 @@ with sync_playwright() as pw:
     issues.push([theme,label,[Math.round(box.left),Math.round(box.right),Math.round(box.top),Math.round(box.bottom),d.scrollWidth,d.clientWidth],bad.slice(0,5)])
    results.push(label)
   }
-  for (let id of ['moreTools','appearance','stats','timer','navLists','queue','customize']) {
+  for (let id of ['moreTools','appearance','stats','timer','managePlaylists','queue','customize']) {
    tap(id)
    await check(id)
    if(id==='stats'){

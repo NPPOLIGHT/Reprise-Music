@@ -265,3 +265,14 @@ html[data-theme=lines] #mobileLists:is(.button,button) {border:none}
   html[data-theme=paper] #library .table {padding-top:4px}
   #library .collection canvas.soundField {max-height:90px}
 }
+
+/* Keep the narrow visual rail while increasing its touch area equally
+   above and below the top of the mobile mini player. */
+@media(max-width:745px) {
+  body:not(.expanded) #dock .timeline {top:-12px;margin-top:0}
+  body:not(.expanded) #dock #progress {height:24px}
+  #detail #currentLine {min-height:24px}
+}
+@media(max-width:340px) {
+  #custom .stepper button {width:26px}
+}

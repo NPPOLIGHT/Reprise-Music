@@ -49,10 +49,4 @@ export function libraryTools(actions:LibraryTools) {
   document.querySelector('.quick')!.append(more)
   const focus=action('更多播放工具','more',show,'moreNow',true)
   byId('detail').append(focus)
-  const link=action('我的歌单','next',actions.lists,'navLists')
-  const nav=document.querySelector('aside nav')!
-  nav.append(link)
-  const mobile=action('歌单','next',actions.lists,'mobileLists')
-  mobile.replaceChildren('歌单')
-  document.querySelector('.tabs')!.append(mobile)
 }

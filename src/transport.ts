@@ -112,6 +112,8 @@ export class Transport {
   audibleUntil=Infinity
   private muted=false
   private idleTimer=0
+  private preparing?:symbol
+  private startupTimer=0
   private resumeAfterPreview?: {frame:number; playing:boolean}
 
   constructor(private ctx:AudioContext, private changed:()=>void, private ended:()=>void) {
@@ -246,13 +248,36 @@ export class Transport {
 
   // Stop the device stream after the release ramp. A quick seek-to-play
   // reuses the current context without suspending it between voices.
+  preparePlayback() {
+    const ticket=this.preparing=Symbol()
+    clearTimeout(this.idleTimer)
+    return ()=>{
+      if(this.preparing!==ticket)return
+      this.preparing=undefined
+      if(!this.voice)this.releaseIfIdle()
+    }
+  }
+  private wakeDevice() {
+    const voice=this.voice
+    if(!voice || this.ctx.state==='running')return
+    void this.ctx.resume().catch(()=>{
+      if(this.voice!==voice)return
+      this.pause()
+      this.onError?.('音频设备未能启动，请检查输出设备后重试。')
+    })
+  }
   private releaseIfIdle() {
     clearTimeout(this.idleTimer)
+    if(this.preparing)return
     this.idleTimer=window.setTimeout(()=>{
-      if (!this.voice && this.ctx.state==='running') void this.ctx.suspend().catch(()=>{})
+      if (this.voice || this.preparing || this.ctx.state!=='running')return
+      // suspend() is asynchronous. A new song can have been scheduled
+      // while state was still "running". Reconcile against the live voice.
+      void this.ctx.suspend().then(()=>this.wakeDevice(),()=>{})
     },300)
   }
   private silence() {
+    clearTimeout(this.startupTimer)
     this.releaseIfIdle()
     const v = this.voice
     if (!v) return
@@ -269,7 +294,6 @@ export class Transport {
 
   private launch(offset:number, loop?:Region, frames?:number) {
     clearTimeout(this.idleTimer)
-    if (this.ctx.state==='suspended') void this.ctx.resume().catch(()=>this.pause())
     // Older WebViews can retain the zero at the end of an expired sleep
     // envelope while idle. Reopen only that gate, leaving user volume alone.
     if (!Number.isFinite(this.audibleUntil)) {
@@ -284,6 +308,7 @@ export class Transport {
     const finish=()=>{
       gain.disconnect()
       if (this.voice?.gain!==gain) return
+      clearTimeout(this.startupTimer)
       this.collect()
       this.visuals(false)
       this.voice = undefined
@@ -301,6 +326,18 @@ export class Transport {
       scheduleStream(this.ctx,data,gain,offset,loop,frames,finish,error) :
       scheduleBuffer(this.ctx,data,gain,this.patch,offset,loop,frames,finish,start)
     this.voice={output,gain,offset,loop,counted:0,sample:frames!==undefined}
+    this.wakeDevice()
+    // A device can also fail to advance without rejecting resume(). Check
+    // the audio clock, never the signal level (silent openings are valid).
+    const clock=this.ctx.currentTime
+    this.startupTimer=window.setTimeout(()=>{
+      if(this.voice?.gain!==gain || this.ctx.currentTime>clock)return
+      this.wakeDevice()
+      this.startupTimer=window.setTimeout(()=>{
+        if(this.voice?.gain===gain && this.ctx.currentTime<=clock)
+          error(new Error('音频设备没有响应，请检查输出设备后重试。'))
+      },2000)
+    },800)
     this.visuals(true)
     this.changed()
   }

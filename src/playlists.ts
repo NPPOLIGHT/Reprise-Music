@@ -1,6 +1,7 @@
 import {readLists,LISTS,parseM3u,m3uText,preview,commitBundle,readBundle,exportBundle,type Strategy,type Playlist} from './transfer.ts'
 import {exportText,readTextFile} from './native.ts'
 import {action,description,sheet,promptText,confirmAction} from './dialogs.ts'
+import {forgetArt} from './playlist-art.ts'
 import {byId,input,select,message,time} from './ui.ts'
 import type {Profile} from './profiles.ts'
 import type {Entry} from './loader.ts'
@@ -94,6 +95,10 @@ export class Playlists {
     this.shown.ids=this.shown.ids.map(id=>visible.has(id)?ids[cursor++]:id)
     this.save()
   }
+  open(p:Playlist) {
+    this.selected=p.name
+    this.display()
+  }
   choose() {
     const {body,close}=sheet('manageLists','我的歌单')
     const map=new Map(this.all().map(e=>[ref(e),e]))
@@ -115,12 +120,12 @@ export class Playlists {
       count.textContent=p.ids.length+' 首'+(available!==p.ids.length?' · '+(p.ids.length-available)+' 首离线':'')+
         (external?' · '+external+' 首格式不支持':'')
       btn.append(title,count)
-      btn.onclick=()=>{this.selected=p.name;close();this.display()}
+      btn.onclick=()=>{close();this.open(p)}
       row.append(btn,action('重命名','edit',()=>this.rename(p,close),'',true),
         action('导出 M3U8','download',()=>this.writeM3u(p),'',true),
         action('删除歌单','trash',()=>confirmAction('删除歌单','只移除「'+p.name+'」，保留全部歌曲文件。',()=>{
           this.values=this.values.filter(x=>x!==p)
-          this.save();close();this.choose()
+          this.save();forgetArt(p.art);close();this.choose()
         }),'',true))
       body.append(row)
     }
@@ -155,7 +160,7 @@ export class Playlists {
   transfer() {
     const {body,close}=sheet('transfer','本地迁移')
     description(body,'先在新设备添加音乐文件夹，再导入设置。按文件内容匹配，目录和文件名可以不同。')
-    description(body,'包含歌曲摘要、命名循环、歌词偏移、喜欢、歌单和外观音效偏好。没有音频、歌词原文、本机路径和收听历史。')
+    description(body,'包含歌曲摘要、命名循环、歌词偏移、喜欢、歌单和外观音效偏好。自定义封面、音频、歌词原文、本机路径和收听历史仅留在本机。')
     body.append(action('导出本机设置','download',()=>{
       const b=exportBundle(this.values,this.liked())
       exportText('Reprise-'+new Date().toISOString().slice(0,10)+'.json',JSON.stringify(b,null,2))

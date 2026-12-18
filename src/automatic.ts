@@ -34,8 +34,9 @@ export function edges(data:Pick<AudioBuffer,'length'|'sampleRate'|'numberOfChann
 export function recommend(track:Track):Suggestion {
   const best=track.choices.find(c=>c.strong)
   if (best) return {points:best,source:best.kind==='tag' ? 'tag':'match'}
+  if (track.fallback) return track.fallback
   if ('getChannelData' in track.data) return edges(track.data)
-  return track.fallback ?? {points:region(0,track.data.length,track.data,0),source:'full'}
+  return {points:region(0,track.data.length,track.data,0),source:'full'}
 }
 
 export function same(first:Region,second:Region) {

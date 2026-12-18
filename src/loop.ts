@@ -116,6 +116,23 @@ export function seamSamples(tails:Float32Array[],incoming:Float32Array[],heads:F
   return mixed
 }
 
+// Deferred analysis can start during playback or a preview. The live
+// voice must retain its fade. Only a buffer with an active patch needs a
+// private copy for analysis. No original PCM is retained beyond restore.
+const patches=new WeakMap<AudioBuffer,{start:number;channels:Float32Array[]}>()
+export function analysisBuffer(data:AudioBuffer) {
+  const patch=patches.get(data)
+  if(!patch)return data
+  const {length,sampleRate,numberOfChannels}=data
+  const clean=new AudioBuffer({length,sampleRate,numberOfChannels})
+  patch.channels.forEach((tail,ch)=>{
+    const y=clean.getChannelData(ch)
+    data.copyFromChannel(y,ch)
+    y.set(tail,patch.start)
+  })
+  return clean
+}
+
 // Patch only the decoded in-memory buffer. Keep the original frames so that
 // switching presets and playing the outro never stack successive edits.
 export class TailPatch {
@@ -142,7 +159,8 @@ export class TailPatch {
     })
     const mixed=seamSamples(orig,read(a),heads,data.sampleRate)
     write(mixed)
-    this.undo = () => write(orig)
+    patches.set(data,{start:b-fade,channels:orig})
+    this.undo = () => {write(orig);patches.delete(data)}
     this.key = key
   }
   restore() {

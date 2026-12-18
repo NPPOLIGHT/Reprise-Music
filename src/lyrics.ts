@@ -100,6 +100,11 @@ export function lyricsView(seek:(seconds:number)=>void) {
     track=t;key=t.key;title=e.name;ms=0;matched=''
     shift=profile(key).shift
     choose()
+    // Load a sidecar only once. Late embedded tags must not reset the clock
+    // or replace a manual attachment while a file picker is open.
+    if(t.details)void t.details.then(()=>{
+      if(tag===serial && !matched && origin!=='手动关联' && (t.info.synced?.length || t.info.lyrics))choose()
+    })
     const [side,own]=await Promise.all([lyricsOf(e).catch(()=>''),
       db.then(d=>d?.get('attachments',t.key)).catch(()=>'')])
     if(tag!==serial)return

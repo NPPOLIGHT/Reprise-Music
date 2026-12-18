@@ -41,30 +41,33 @@ function sniff(bytes:Uint8Array) {
   throw new InvalidNcm()
 }
 
-export async function openNcm(file:AudioSource,signal?:AbortSignal):Promise<NcmInput> {
+export async function openNcm(file:AudioSource,signal?:AbortSignal,audioOnly=false):Promise<NcmInput> {
   signal?.throwIfAborted()
-  const first=await file.read(0,Math.min(file.size,4096),signal)
+  // A normal 4 KiB read may overlap the optional image. On playback,
+  // first read just the smallest valid key header and follow its lengths.
+  const first=await file.read(0,Math.min(file.size,audioOnly?50:4096),signal)
   if(first.length<48 || utf8.decode(first.subarray(0,8))!=='CTENFDAM')throw new InvalidNcm()
   const u32=(b:Uint8Array,i:number)=>new DataView(b.buffer,b.byteOffset,b.byteLength).getUint32(i,true)
   const n=u32(first,10)
-  if(n<32 || n>2048 || n%16 || 18+n>first.length)throw new InvalidNcm()
-  const key=aesEcbDecrypt(CORE_KEY,first.slice(14,14+n).map(v=>v^100))
+  if(n<32 || n>2048 || n%16 || 18+n>file.size)throw new InvalidNcm()
+  const header=18+n<=first.length?first:await file.read(0,18+n,signal)
+  const key=aesEcbDecrypt(CORE_KEY,header.slice(14,14+n).map(v=>v^100))
   if(key.length<=17 || utf8.decode(key.subarray(0,17))!=='neteasecloudmusic')throw new InvalidNcm()
 
-  const metaLength=u32(first,14+n)
+  const metaLength=u32(header,14+n)
   const artOffset=18+n+metaLength+13
   if(metaLength>1024*1024 || artOffset>file.size)throw new InvalidNcm()
   const head=artOffset<=first.length?first:await file.read(0,artOffset,signal)
   const slot=u32(head,artOffset-8),used=u32(head,artOffset-4)
-  // A reserved picture slot can be larger than the actual image.
-  if(slot && used>slot) throw new InvalidNcm()
+  // The reserved slot determines the audio offset. A bad picture length
+  // inside a valid slot does not invalidate independently verified audio.
   const start=artOffset+(slot||used)
   const size=file.size-start
   if(size<16)throw new InvalidNcm()
   const tags=metaLength && metaLength<=256*1024
     ? cloudTags(utf8.decode(head.subarray(18+n,18+n+metaLength).map(v=>v^99))) : undefined
   const artwork=async(s?:AbortSignal)=>{
-    if(used<4 || used>8_000_000)return
+    if(used<4 || used>8_000_000 || (slot && used>slot))return
     const data=await file.read(artOffset,artOffset+used,s)
     const type=data[0]===255 && data[1]===216?'image/jpeg':
       u32(data,0)===0x474e5089?'image/png':

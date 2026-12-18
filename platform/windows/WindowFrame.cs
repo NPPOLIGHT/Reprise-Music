@@ -106,21 +106,35 @@ namespace Reprise
         private async Task EnableHeader(CoreWebView2 core)
         {
             if(!integratedFrame)return;
-            try {
-                core.Settings.IsNonClientRegionSupportEnabled=true;
-            } catch(NotImplementedException) {
-                // Older runtimes retain an operable system caption.
-                integratedFrame=false;
-                var margin=new Glass();
-                DwmExtendFrameIntoClientArea(Handle,ref margin);
-                int dark=1;
-                DwmSetWindowAttribute(Handle,20,ref dark,4);
-                FrameLayout();
-                SetWindowPos(Handle,IntPtr.Zero,0,0,0,0,0x37); // FRAMECHANGED, preserve bounds
-                return;
-            }
+            // CSS non-client regions make WebView2 synchronize geometry with
+            // the host on scroll. Forward just the actual caption gestures.
             await core.AddScriptToExecuteOnDocumentCreatedAsync(
                 "if(window===window.top)window.repriseFrame=true");
+        }
+        [DllImport("user32.dll")] private static extern bool ReleaseCapture();
+        [DllImport("user32.dll")] private static extern IntPtr GetSystemMenu(IntPtr hwnd,bool revert);
+        [DllImport("user32.dll")] private static extern int TrackPopupMenu(IntPtr menu,uint flags,
+            int x,int y,int reserved,IntPtr hwnd,IntPtr rect);
+        [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr hwnd,int msg,IntPtr w,IntPtr l);
+
+        private void CaptionGesture(bool menu)
+        {
+            if(IsDisposed || closing || !IsHandleCreated)return;
+            // Query physical screen coordinates on the host. JS client pixels
+            // change scale across monitors and can be stale after a DPI change.
+            var point=System.Windows.Forms.Cursor.Position;
+            if(menu) {
+                var handle=GetSystemMenu(Handle,false);
+                if(handle==IntPtr.Zero)return;
+                int command=TrackPopupMenu(handle,0x102,point.X,point.Y,0,Handle,IntPtr.Zero);
+                if(command!=0)PostMessage(Handle,0x0112,new IntPtr(command),IntPtr.Zero); // WM_SYSCOMMAND
+            } else if((Control.MouseButtons & MouseButtons.Left)!=0) {
+                ReleaseCapture();
+                var xy=new IntPtr((point.X&0xffff)|(point.Y<<16));
+                // WM_NCLBUTTONDOWN / HTCAPTION preserves system snap, restore
+                // from maximized and the regular window move loop.
+                DefWindowProc(Handle,0x00a1,new IntPtr(2),xy);
+            }
         }
         private void FrameCommand(string action)
         {
@@ -140,6 +154,9 @@ namespace Reprise
                     case "lines": BackColor=Color.FromArgb(253,253,251);break;
                     case "classic": BackColor=detail?Color.FromArgb(38,42,53):Color.White;break;
                 }
+            } else if(action=="Drag" || action=="Menu") {
+                // Native moving and menu tracking must run after WebMessageReceived.
+                BeginInvoke(new Action(()=>CaptionGesture(action=="Menu")));
             } else if(action=="Minimize")BeginInvoke(new Action(MinimizeToTray));
             else if(action=="Maximize")BeginInvoke(new Action(delegate {
                 WindowState=IsZoomed(Handle)?FormWindowState.Normal:FormWindowState.Maximized;

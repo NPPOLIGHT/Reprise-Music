@@ -89,7 +89,8 @@ def visit(p,files,mobile):
         p.wait_for_function("()=>document.querySelector('#miniArt').naturalWidth>0")
         assert 'NCM' in sel('spec').text_content()
         click(sel('customize'))
-        assert sel('a').input_value()!='00:00.000'
+        expect(sel('custom')).to_be_visible()
+        expect(sel('a')).not_to_have_value('00:00.000')
         click(sel('preview'))
         expect(sel('previewState')).to_contain_text('试听')
         click(sel('cancel'))

@@ -111,6 +111,11 @@ export function presetEditor(change:(r?:Region)=>void,transport:Transport,unlock
       details().selection={a:r.a,b:r.b,fade:r.fade,...(limit?{limit}:{})}
       details().rate=track.data.sampleRate
     },
+    // A late result updates the automatic option, never the in-progress book.
+    updateAutomatic(next:Region) {
+      automatic=next
+      if (current<0) draft=next
+    },
     automatic() { current=-1; draft=automatic;repaint() },
     save():Profile|undefined {
       if (!rename()||!saveCount()) return

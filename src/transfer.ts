@@ -3,7 +3,7 @@ import {profile,validateProfile,mergeProfiles,type Profile} from './profiles.ts'
 import {ref,clean} from './catalog.ts'
 import type {Entry} from './loader.ts'
 
-export type Playlist={name:string;ids:string[]}
+export type Playlist={name:string;ids:string[];art?:string}
 export const LISTS='reprise.playlists.v2'
 export const LIKES='reprise.likes'
 export const PREFS:Record<string,(x:string)=>boolean>={
@@ -21,7 +21,7 @@ function hm(x:string){return /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(x)}
 export function songRefs(raw:unknown) {
   return Array.isArray(raw)?[...new Set(raw.filter(isDigest))]:[]
 }
-export function listsFrom(raw:unknown):Playlist[] {
+export function listsFrom(raw:unknown,local=false):Playlist[] {
   if (!Array.isArray(raw)||raw.length>1000) throw new Error('歌单数量或格式无效。')
   const names=new Set<string>()
   return raw.map(p=>{
@@ -29,11 +29,13 @@ export function listsFrom(raw:unknown):Playlist[] {
         !Array.isArray(p.ids)||p.ids.length>50000||!p.ids.every(isDigest))
       throw new Error('歌单名称重复或歌曲摘要无效。')
     names.add(p.name)
-    return {name:p.name,ids:songRefs(p.ids)}
+    // Never resolve an external configuration's reference to a local photo.
+    const art=local&&typeof p.art==='string'&&/^[a-f0-9-]{36}$/.test(p.art)?p.art:undefined
+    return {name:p.name,ids:songRefs(p.ids),...(art?{art}:{})}
   })
 }
 export function readLists() {
-  try{return listsFrom(JSON.parse(localStorage.getItem(LISTS)??'[]'))}catch{return []}
+  try{return listsFrom(JSON.parse(localStorage.getItem(LISTS)??'[]'),true)}catch{return []}
 }
 
 export type Bundle={schema:'reprise/2';songs:Record<string,Profile>;settings:Record<string,string>;lists:Playlist[];likes:string[];edgeWidth?:string}
@@ -121,7 +123,7 @@ export function commitBundle(b:Bundle,base:Strategy,preferences:boolean,likes:st
     else if(strategy==='merge') here.ids=songRefs(here.ids.concat(incoming.ids))
     else if(strategy==='replace') here.ids=incoming.ids
   }
-  writes.set(LISTS,JSON.stringify(listsFrom(lists)))
+  writes.set(LISTS,JSON.stringify(listsFrom(lists,true)))
   writes.set(LIKES,JSON.stringify([...new Set(likes.concat(b.likes))]))
   if(preferences) {
     for(const [key,v] of Object.entries(b.settings)) writes.set('reprise.'+key,v)

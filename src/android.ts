@@ -5,7 +5,7 @@ import type { Transport } from './transport.ts'
 
 type Now = {title:string;artist:string;duration:number;rate:number}
 type AndroidActions={
-  next:()=>void; previous:()=>void; play:()=>void; seek:(ms:number)=>void
+  next:()=>void; previous:()=>void; play:()=>void; pause:(stop?:boolean)=>void; seek:(ms:number)=>void
   now:()=>Now|undefined; deadline:()=>number; check:()=>void
 }
 export function androidMedia(transport:Transport,actions:AndroidActions) {
@@ -66,13 +66,13 @@ export function androidMedia(transport:Transport,actions:AndroidActions) {
         if (typeof data!=='string') return
         switch (data) {
           case 'play': actions.play(); break
-          case 'pause': transport.pause(); break
-          case 'stop': transport.pause();transport.seek(0);break
+          case 'pause': actions.pause(); break
+          case 'stop': actions.pause(true);break
           case 'next': actions.next();break
           case 'previous': actions.previous();break
           case 'deadline': actions.check();break
-          case 'focusDenied': transport.pause();message('系统暂未允许余韵播放音频。');break
-          case 'serviceDenied': transport.pause();message('系统限制了后台服务，请回到前台重新播放。');break
+          case 'focusDenied': actions.pause();message('系统暂未允许余韵播放音频。');break
+          case 'serviceDenied': actions.pause();message('系统限制了后台服务，请回到前台重新播放。');break
           default:
             if (/^seek:\d+$/.test(data)) actions.seek(Number(data.slice(5)))
             else receive(data)

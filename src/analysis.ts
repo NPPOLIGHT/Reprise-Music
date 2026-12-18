@@ -3,7 +3,7 @@ import { normalizedCrossCorrelation as ncc } from 'pleco-xa/loop'
 import { region, valid, type Choice, type Format } from './loop.ts'
 
 export type Signal = { samples: Float32Array; rate: number; stride: number }
-type Pair = { a:number; b:number; similarity:number; alignment:number; score:number }
+type Pair = { a:number; b:number; similarity:number; alignment:number; score:number; brief?:boolean }
 export type Match = Pair & {delta:number;rhythm:number;texture:number;balanced:number}
 
 // Only a small, downmixed copy travels to the analysis worker. Play the
@@ -84,9 +84,9 @@ function profiles(samples: Float32Array, rate: number, hop: number) {
 // Compare short windows on both sides of a prospective splice. A repeated
 // phrase can have a different mix or reverb even when its timing is intact.
 // Look at attack timing, local level and waveform agreement separately.
-function landing(s:Float32Array,rate:number,a:number,b:number,gate:number) {
+function landing(s:Float32Array,rate:number,a:number,b:number,gate:number,brief=false) {
   const step=Math.max(1,Math.round(rate*.04))
-  const n=Math.min(84,Math.floor((s.length-b)/step))
+  const n=Math.min(brief ? 40 : 84,Math.floor((s.length-b)/step))
   const level:number[]=[],quality:number[]=[],riseA:number[]=[],riseB:number[]=[]
   let lastA=-120,lastB=-120,balanced=0,total=0
   for(let t=0;t<n;t++) {
@@ -139,30 +139,56 @@ export function search({samples,rate,stride}: Signal): Match[] {
   const from = Math.ceil(Math.min(0.6,duration*0.045)*fps)
   const grouped = new Map<number,Pair>()
   const skip = Math.max(1,Math.round(fps*0.12))
-  const last = count-context
+  // Recordings often finish the second refrain just before the fade. Keep
+  // large spans with a shorter matching continuation in a separate pool so
+  // repeated single beats cannot evict a longer, more distinctive phrase.
+  const brief = new Map<number,Pair>()
+  const nearEnd = Math.min(context,Math.round(1.6*fps))
+  const last = count-nearEnd
   for (let i=from; i<Math.min(count*0.48,last-gap); i++) {
     if (power[i]<gate) continue
     for (let j=Math.max(i+gap,Math.floor(0.52*count)); j<last; j++) {
       if (power[j]<gate || Math.abs(power[j]-power[i])>8 || compare(i,j)<0.65) continue
       // Early rejection before comparing a full sequence of pitch vectors.
       if (compare(i+2,j+2)+compare(i+4,j+4)<1.1) continue
-      let match = 0, n = 0
-      for (let d=0; d<context; d+=skip) {
+      const full = j+context<count
+      const wide = (j-i)>.64*count && nearEnd<context
+      if (!full && !wide) continue
+      let match = 0, n = 0, d = 0
+      for (; d<nearEnd; d+=skip) {
         match += compare(i+d,j+d)
         n++
       }
-      const similarity = match/n
-      if (similarity < 0.67) continue
+      const early = match/n
+      if (full) for (; d<context; d+=skip) {
+        match += compare(i+d,j+d)
+        n++
+      }
+      const similarity = full ? match/n : 0
+      const short = wide && early>.82 && early>similarity+.025
+      if (similarity < 0.67 && !short) continue
       let behind = 0
       for (let d=1; d<=4 && d<=i; d++) behind += compare(i-d,j-d)/4
       const nearIntro=Math.max(0,1-i/(fps*Math.min(6,duration*.08)))
-      const score=similarity+.075*behind+.075*(j-i)/count-.085*nearIntro
+      const weight=.075*behind+.075*(j-i)/count-.085*nearIntro
       const bucket = Math.round(2*(j-i)/fps)
-      if (score <= (grouped.get(bucket)?.score ?? 0)) continue
-      grouped.set(bucket, {a:i*hop+FFT/2,b:j*hop+FFT/2,similarity,alignment:0,score})
+      const a=i*hop+FFT/2,b=j*hop+FFT/2
+      const score=similarity+weight
+      if (similarity>=.67 && score>(grouped.get(bucket)?.score??0))
+        grouped.set(bucket, {a,b,similarity,alignment:0,score})
+      if (short && early+weight>(brief.get(bucket)?.score??0))
+        brief.set(bucket,{a,b,similarity:early,alignment:0,score:early+weight,brief:true})
     }
   }
-  const shortlist = [...grouped.values()].sort((x,y)=>y.score-x.score).slice(0,14)
+  // Leave five of the existing fourteen alignment slots open for longer
+  // periods. Keep the original dense search and native PCM checks bounded.
+  const sorted = [...grouped.values()].sort((x,y)=>y.score-x.score)
+  const shortlist = sorted.slice(0,9)
+  const wide=(m:Pair)=>m.score+.38*(m.b-m.a)/samples.length-(m.brief ? .035 : 0)
+  for(const m of sorted.concat([...brief.values()]).sort((x,y)=>wide(y)-wide(x))) {
+    if(shortlist.length >= 14)break
+    if(!shortlist.includes(m))shortlist.push(m)
+  }
   const results:Match[]=[]
   for (const m of shortlist) {
     const length = Math.min(Math.round(rate*0.52),samples.length-m.b-hop-1)
@@ -173,7 +199,7 @@ export function search({samples,rate,stride}: Signal): Match[] {
       const corr = ncc(ref,other)
       if (corr > best) { best = corr; delta = d }
     }
-    const {shift,...evidence}=landing(samples,rate,m.a,m.b+delta,gate)
+    const {shift,...evidence}=landing(samples,rate,m.a,m.b+delta,gate,m.brief)
     const score=m.score+.19*best+.15*evidence.rhythm+.15*evidence.texture-.016*evidence.delta
     results.push({...m,...evidence,alignment:best,a:(m.a+shift)*stride,b:(m.b+delta+shift)*stride,score})
     // A recurring motif can occur under a fade-out. Preserve its period but
@@ -195,7 +221,17 @@ export function search({samples,rate,stride}: Signal): Match[] {
       if(alternate)results.push(alternate)
     }
   }
-  return results.sort((x,y)=>y.score-x.score).slice(0,14)
+  // Paged playback verifies only its first few candidates. Preserve the
+  // strong phrases as well as wide options when choosing that subset.
+  const quality=(m:Match)=>m.score-(m.brief ? .065 : 0)-Math.max(0,.56-m.balanced)
+  const priority=(m:Match)=>quality(m)+.85*(m.b-m.a)/(stride*samples.length)
+  const leaders=results.filter(m=>!m.brief).sort((x,y)=>quality(y)-quality(x)).slice(0,3)
+  const order=results.sort((x,y)=>priority(y)-priority(x))
+  for(const [i,m] of leaders.entries()) {
+    const at=order.indexOf(m),slot=2*i+1
+    if(at>slot)order.splice(slot,0,...order.splice(at,1))
+  }
+  return order.slice(0,14)
 }
 
 // At a given musical lag, prefer a cut with comparable levels on each side.
@@ -232,7 +268,7 @@ function balance(channels:Float32Array[],a:number,b:number,rate:number) {
     const score=delta-.98*near.corr+.045*Math.abs(d)
     if(score<best) {move=d*step;best=score;loss=delta}
   }
-  return {move,loss}
+  return {move,loss,entryLevel:test(0,4).level}
 }
 
 // The same verifier runs on original stereo samples, whether they come from
@@ -263,8 +299,10 @@ export function verify(m:Match,channels:Float32Array[],sampleRate:number) {
   // Accept them only if most of the 3 s sequence agrees in timbre and level.
   const alternate=m.similarity>=.765 && m.balanced>=.81 && m.rhythm>=.48 &&
     m.texture>.61 && m.delta<2 && best>.16
-  const {move,loss}=balance(channels,m.a,b,sampleRate)
-  const strong=(exact || musical || repeated || alternate) && loss<3.1
+  const {move,loss,entryLevel}=balance(channels,m.a,b,sampleRate)
+  // Require extra stereo evidence for the short continuation near a fade.
+  const supported=!m.brief || (entryLevel<4.5 && long>=.21 && (m.rhythm>=.35 || best>.73))
+  const strong=(exact || musical || repeated || alternate) && loss<3.1 && supported
   if(!strong && (best<.22 || m.delta>4.5 || (long<.095 && m.similarity<.79)))return
   return {move,shift:b-m.b,strong,ms:exact?15:best>.65?36:best>.38?64:105,
     score:m.score+.26*long+.14*best-.070*loss}
@@ -274,7 +312,12 @@ export type Assessed={choice:Choice;score:number}
 export function assess(m:Match,result:ReturnType<typeof verify>,format:Format):Assessed|undefined {
   if(!result)return
   const r=region(m.a+result.move,m.b+result.move+result.shift,format,result.ms)
-  if(valid(r,format))return {choice:{...r,kind:'match',strong:result.strong},score:result.score}
+  if(!valid(r,format))return
+  // Only reward span after the native stereo verifier accepts a seam.
+  // Small duration gains still have to beat a cleaner nearby match.
+  const coverage=(r.b-r.a)/format.length
+  const score=result.strong ? result.score+2.5*coverage : result.score
+  return {choice:{...r,kind:'match',strong:result.strong},score}
 }
 export function rank(chosen:Assessed[],sampleRate:number) {
   chosen.sort((x,y)=>Number(y.choice.strong)-Number(x.choice.strong)||y.score-x.score)

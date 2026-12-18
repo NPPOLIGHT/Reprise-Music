@@ -120,7 +120,8 @@ export class Catalog {
             artist:m?.artist??(!media&&split>=0?incoming.name.slice(0,split):undefined),album:m?.album,
             albumArtist:m?.albumArtist,year:m?.year,release:m?.release,discNumber:m?.discNumber,
             trackNumber:m?.trackNumber,tagVersion:TAG_VERSION,codec:media?.codec,
-            seconds:m?.duration,rate:m?.sourceRate,missing:false}
+            seconds:m?.duration,rate:m?.sourceRate,channels:m?.channels,
+            marker:m?.marker,gain:m?.gain,missing:false}
           if(old) report.updated++
           else if(was.has(digest)) report.reconnected++
           else report.added++

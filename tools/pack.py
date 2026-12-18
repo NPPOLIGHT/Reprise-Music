@@ -34,7 +34,7 @@ def pack(dest):
     script = ("const ANALYSIS_WORKER="+json.dumps(code["worker"])+";\n" +
               "const DEMO_BASE64="+json.dumps(audio)+";\n"+code["app"])
     page = read("src/player.html").replace("/*STYLE*/", "\n".join(
-        read("src/"+name+".css") for name in ("style","library","native-views","themes","lines","prism","tools","panels","extension","extras","window-frame","controls","choices","transitions","albums")))
+        read("src/"+name+".css") for name in ("style","library","native-views","themes","lines","prism","tools","panels","extension","extras","window-frame","controls","choices","transitions","albums","playlist-nav","infinite")))
     page = page.replace("/*APP*/", script.replace("</script", "<\\/script"))
     licenses = html.escape("\n".join(notices()))
     page = page.replace("</body>", '<template id="notices">'+licenses+'</template>\n</body>')

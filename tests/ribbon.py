@@ -10,6 +10,15 @@ from playwright.sync_api import sync_playwright,expect
 ROOT=Path(__file__).resolve().parents[1]
 PAGE=ROOT/(sys.argv[1] if len(sys.argv)>1 else ("dist/"+json.loads((ROOT/"package.json").read_text("utf-8"))["version"]+"/Reprise.html"))
 
+def angle(page):
+    return page.evaluate("""() => [
+        performance.now(),
+        parseFloat(getComputedStyle(document.querySelector('#play')).getPropertyValue('--prism-angle'))
+    ]""")
+
+def speed(start,end):
+    return (end[1]-start[1]+360)%360 * 1000/(end[0]-start[0])
+
 def check(browser,mobile):
     size={'width':390,'height':821} if mobile else {'width':1280,'height':810}
     p=browser.new_page(viewport=size,device_scale_factor=2 if mobile else 1,has_touch=mobile,is_mobile=mobile)
@@ -63,10 +72,13 @@ def check(browser,mobile):
     click('play')
     expect(p.locator('body')).to_have_class(re.compile(r'.*\bheard\b.*'))
     p.mouse.move(2,2)
+    p.wait_for_timeout(400)
+    start=angle(p)
     a=phase()
     first=capture()
     p.wait_for_timeout(480)
     second=capture()
+    playing=speed(start,angle(p))
     assert a!=phase()
     assert first.size==second.size
     w,h=first.size
@@ -91,9 +103,11 @@ def check(browser,mobile):
     if mobile:click('collapse')
     p.wait_for_timeout(1650)
     idle=phase()
+    start=angle(p)
     p.wait_for_timeout(500)
     assert idle!=phase() and p.locator('.glint').count()==0
-    assert p.evaluate("document.getAnimations().filter(a=>a.animationName==='orbit').every(a=>a.playbackRate===1)")
+    resting=speed(start,angle(p))
+    assert 5<resting<15 and playing>resting*1.25, (resting,playing)
     click('appearance');click('saver')
     p.keyboard.press('Escape')
     frozen=phase()
@@ -129,12 +143,50 @@ def exchange(browser,data):
         get('useSettings').set_checked(prefs)
         get('applyTransfer').click()
         assert get('edgeWidth').input_value()==('3.5' if prefs else '3')
+    frozen=angle(p)[1]
     get('play').click()
     p.wait_for_timeout(620)
-    assert not p.evaluate("document.getAnimations().some(a=>['stardrift','orbit'].includes(a.animationName))")
+    assert frozen==angle(p)[1]
     assert p.locator('.glint').count()==0
     print('Optional import and system reduced-motion checks passed')
     p.close()
+
+def long_list(browser):
+    p=browser.new_page(viewport={'width':1370,'height':855})
+    p.set_default_timeout(9000)
+    errors=[]
+    p.on('pageerror',lambda error:errors.append(str(error)))
+    p.goto(PAGE.resolve().as_uri())
+    p.locator('#dock[aria-busy=false]').wait_for()
+    p.evaluate("""()=>{
+        const row=document.querySelector('#songs li:not(.current)')
+        for(let i=0;i<160;i++)row.parentNode.append(row.cloneNode(true))
+        const clear=CanvasRenderingContext2D.prototype.clearRect
+        window.waves=0
+        CanvasRenderingContext2D.prototype.clearRect=function(...args){
+            if(this.canvas.classList.contains('soundField'))window.waves++
+            clear.apply(this,args)
+        }
+    }""")
+    p.locator('#play').click()
+    p.locator('.glint').first.wait_for()
+    p.wait_for_timeout(200)
+    assert p.evaluate("waves")>1
+    assert p.evaluate("""()=>[document.body,document.documentElement].every(el=>
+        ['--energy','--response','--kick','--ribbon-phase','--prism-angle'].every(k=>!el.style.getPropertyValue(k)))""")
+    p.evaluate("document.querySelector('main').scrollTop=6600")
+    p.wait_for_timeout(200)
+    assert p.evaluate("document.querySelector('.soundField').getBoundingClientRect().bottom<0")
+    first=p.evaluate("waves")
+    rim=angle(p)
+    p.wait_for_timeout(400)
+    assert first==p.evaluate("waves") and angle(p)[1]!=rim[1]
+    p.evaluate("document.querySelector('main').scrollTop=0")
+    p.wait_for_timeout(400)
+    assert p.evaluate("waves")>first
+    assert not errors,errors
+    p.close()
+    print("Long playlist keeps motion local, suspends the offscreen wave and resumes it on return")
 
 if __name__=='__main__':
     with sync_playwright() as pw:
@@ -142,4 +194,5 @@ if __name__=='__main__':
         data=check(b,False)
         check(b,True)
         exchange(b,data)
+        long_list(b)
         b.close()

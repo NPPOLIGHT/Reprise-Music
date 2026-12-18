@@ -73,10 +73,10 @@ export function wavText(s?:string) {
   return s
 }
 
-export async function metadata(file:Blob, buffer?:ArrayBuffer, details=!!buffer): Promise<Details> {
+export async function metadata(file:Blob, buffer?:ArrayBuffer, details=!!buffer,artwork=details): Promise<Details> {
   const wav = buffer ? wavLoop(buffer) : undefined
   try {
-    const meta = await parseBlob(file,{duration:false,skipPostHeaders:!details,skipCovers:!details})
+    const meta = await parseBlob(file,{duration:false,skipPostHeaders:!details,skipCovers:!artwork})
     const {artist,title,picture} = meta.common
     const {duration,codec,sampleRate} = meta.format
     const art=selectCover(picture)

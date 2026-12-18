@@ -1,5 +1,5 @@
-/* One Windows header. Empty space is the system drag region. Keep all
-   interactive descendants explicitly out of it, even on newer WebViews. */
+/* Only the header handles window dragging. Avoid app-region declarations
+   in the music list. WebView2 otherwise reports rectangles on every scroll. */
 html[data-frame] {
   --caption-height:86px;
   --caption-right:clamp(14px,1.6vw,28px);
@@ -8,11 +8,7 @@ html[data-frame] {
 }
 html[data-frame] :is(aside .brand, .toolbar, #detailDrag),
 html[data-frame][data-theme=paper] aside {
-  -webkit-app-region:drag;app-region:drag;user-select:none;
-}
-html[data-frame] :is(.search,.quick,button,a,input,select,textarea,dialog,#windowActions),
-html[data-frame] :is(.search,.quick,button,dialog,#windowActions) * {
-  -webkit-app-region:no-drag;app-region:no-drag;
+  user-select:none;
 }
 html[data-frame] #windowActions {
   position:fixed;top:0;right:var(--caption-right);height:var(--caption-height);

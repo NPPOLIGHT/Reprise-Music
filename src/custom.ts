@@ -10,7 +10,7 @@ import { byId, button, input, select, replaceIcon, time, fillRange } from './ui.
 
 export function customEditor(
   transport:Transport, unlock:()=>Promise<boolean>, toggle:()=>void,
-  save:(book:Profile)=>void, restorePlayback:()=>void
+  save:(book:Profile)=>void, restorePlayback:(seeked:boolean)=>void
 ) {
   const dialog=byId<HTMLDialogElement>('custom')
   const menu=select('choices')
@@ -20,6 +20,8 @@ export function customEditor(
   let usingAuto=true
   let previewKind:'original'|'preview'|undefined
   let freeSeek=false
+  let incoming:Suggestion|undefined
+  let analysing=false
   const presets=presetEditor(r=>{
     transport.stopPreview()
     usingAuto=!r;draft=r??auto.points;display()
@@ -28,6 +30,8 @@ export function customEditor(
   function open(song:Track,automatic:Suggestion,custom?:Region) {
     track=song
     auto=automatic
+    incoming=undefined
+    analysing=!!(track.review || track.analyseOnDemand)
     draft=custom ?? auto.points
     usingAuto=!custom
     freeSeek=false
@@ -45,8 +49,27 @@ export function customEditor(
     dialog.close()
     transport.stopPreview()
     if (book) save(book)
-    else if (freeSeek) restorePlayback()
+    else restorePlayback(freeSeek)
   }
+  // A review may finish during a partial time entry or a blind comparison.
+  // Dragged points already have a manual draft, so they also stay put.
+  function applyIncoming() {
+    if(!dialog.open || !incoming || transport.previewing ||
+       ['a','b'].some(id=>document.activeElement===byId(id)))return
+    auto=incoming
+    incoming=undefined
+    analysing=false
+    presets.updateAutomatic(auto.points)
+    if(usingAuto)draft=auto.points
+    display()
+  }
+  function reviewed(song:Track,suggestion:Suggestion) {
+    if(!dialog.open || track!==song)return
+    incoming=suggestion
+    wave()
+    applyIncoming()
+  }
+  dialog.addEventListener('focusout',()=>queueMicrotask(applyIncoming))
   function wave() {
     if (dialog.open) paintWave(track.peaks,track.data,draft,previewKind!=='original')
   }
@@ -54,13 +77,20 @@ export function customEditor(
     if (!dialog.open) return
     const clock=time(frame/track.data.sampleRate)
     const percentage=frame/track.data.length*100
-    byId('cursor').style.left=percentage+'%'
-    byId('editTime').textContent=clock
-    byId('wave').setAttribute('aria-valuenow',percentage.toFixed(2))
-    byId('wave').setAttribute('aria-valuetext',clock)
+    const cursor=byId('cursor')
+    const left=percentage.toFixed(2)+'%'
+    if(cursor.style.left!==left)cursor.style.left=left
+    const current=byId('editTime'),slider=byId('wave')
+    if(current.textContent!==clock)current.textContent=clock
+    const value=percentage.toFixed(1)
+    if(slider.getAttribute('aria-valuenow')!==value)slider.setAttribute('aria-valuenow',value)
+    if(slider.getAttribute('aria-valuetext')!==clock)slider.setAttribute('aria-valuetext',clock)
   }
   function playback() {
-    if (!transport.previewing) previewKind=undefined
+    if (!transport.previewing) {
+      previewKind=undefined
+      applyIncoming()
+    }
     if (!dialog.open) return
     replaceIcon(button('editPlay'),transport.playing?'pause':'play')
     byId('previewState').hidden=!previewKind
@@ -83,7 +113,7 @@ export function customEditor(
   function display() {
     const {data,choices}=track
     const rate=data.sampleRate
-    const label={tag:'文件标记',match:'自动匹配',edges:'自动去静音',full:'整曲保留'}[auto.source]
+    const label=analysing?'自动选点中':{tag:'文件标记',match:'自动匹配',edges:'自动去静音',full:'整曲保留'}[auto.source]
     const period=(draft.b-draft.a)/rate
     const index=choices.findIndex(c=>same(c,draft))
     const alt=(i:number)=>'候选 '+(i+1)
@@ -104,6 +134,7 @@ export function customEditor(
       hint=track.note ?? '未找到可靠的重复乐句，暂时保留整首歌。可拖动 A、B 调整。'
     if (usingAuto && auto.source==='edges') hint='仅略过首尾的长静音，保留有声部分。'
     if (!usingAuto && choices[index]?.strong===false) hint='请先试听这组接点，留意歌词和鼓点是否连贯。'
+    if (analysing)hint=usingAuto?'正在后台分析，可直接拖动 A、B 设置循环。':'已可编辑和试听，正在后台补充波形与候选接点。'
     byId('hint').textContent=hint
     for (const k of ['a','b'] as const) input(k).value=time(draft[k]/rate,true)
     const fade=input('fade')
@@ -156,5 +187,5 @@ export function customEditor(
     }
   )
   new ResizeObserver(wave).observe(byId('wave'))
-  return {open,close,playback,tick,isOpen:()=>dialog.open}
+  return {open,close,reviewed,playback,tick,isOpen:()=>dialog.open}
 }

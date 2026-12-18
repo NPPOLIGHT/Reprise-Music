@@ -14,7 +14,7 @@ using Microsoft.Web.WebView2.WinForms;
 
 [assembly: AssemblyTitle("余韵")]
 [assembly: AssemblyProduct("余韵 Reprise")]
-[assembly: AssemblyVersion("0.2.3.0")]
+[assembly: AssemblyVersion("0.2.7.0")]
 
 namespace Reprise
 {
@@ -50,7 +50,9 @@ namespace Reprise
                     closing = true;
                     BeginInvoke(new Action(async delegate {
                         try {
-                            await web.CoreWebView2.ExecuteScriptAsync("window.repriseClose?.()");
+                            // Start the timeout independently of renderer script
+                            // execution. The page replies with quit after flushing.
+                            Send("window:closing");
                             await Task.Delay(1200);
                         } catch (Exception) { }
                         if (!IsDisposed && !ready) { ready = true; Close(); }
@@ -81,14 +83,92 @@ namespace Reprise
             core.Settings.IsStatusBarEnabled = false;
             core.Settings.IsZoomControlEnabled = false;
             core.NewWindowRequested += (s,e) => e.Handled = true;
-            core.NavigationStarting += (s,e) => e.Cancel = e.Uri != Page;
+            core.NavigationStarting += (s,e) => { e.Cancel=e.Uri!=Page; if(!e.Cancel){navigation++;ReleaseParts();} };
             core.PermissionRequested += (s,e) => e.State = CoreWebView2PermissionState.Deny;
             core.DocumentTitleChanged += (s,e) => Text = core.DocumentTitle;
             core.AddWebResourceRequestedFilter(Origin+"/*",CoreWebView2WebResourceContext.All);
             core.WebResourceRequested += Serve;
             core.WebMessageReceived += Receive;
             await EnableHeader(core);
+            FormClosed+=(s,e)=>ReleaseParts();
+            await core.AddScriptToExecuteOnDocumentCreatedAsync(
+                "if(window===window.top&&location.href==='"+Page+"')window.repriseParts=true");
             core.Navigate(Page);
+        }
+
+        // Share the read-only mapping once per document. Repeated
+        // sharedbufferreceived events can be starved by continuous animation,
+        // even as ordinary WebView messages are still delivered promptly.
+        private const int SlotBytes=1048576;
+        private const int SlotCount=8;
+        private readonly int[] owners=new int[SlotCount];
+        private CoreWebView2SharedBuffer parts;
+        private int partsInFlight;
+        private int navigation;
+
+        private void ReleaseParts()
+        {
+            if(parts==null)return;
+            parts.Dispose();
+            parts=null;
+        }
+        private void OpenParts()
+        {
+            var core=web.CoreWebView2;
+            if(parts!=null || closing || core.Source!=Page)return;
+            try {
+                parts=core.Environment.CreateSharedBuffer(SlotBytes*SlotCount);
+                core.PostSharedBufferToScript(parts,CoreWebView2SharedBufferAccess.ReadOnly,
+                    "{\"repriseSlots\":"+SlotCount+"}");
+            } catch(Exception) {
+                // The regular message channel remains usable on old runtimes.
+                ReleaseParts();
+            }
+        }
+
+        private async Task SharePart(string request)
+        {
+            if(request.Length>128)return;
+            string[] args=request.Split(':');
+            int key,slot;
+            if(args.Length!=6 || !Int32.TryParse(args[1],out key) || key<=0)return;
+            string error="partError:"+key;
+            long offset;
+            int count;
+            if(partsInFlight>=24 || args[2].Length!=64 ||
+               args[2].Any(ch=>!(ch>='0' && ch<='9' || ch>='a' && ch<='f')) ||
+               !Int64.TryParse(args[3],out offset) || offset<0 ||
+               !Int32.TryParse(args[4],out count) || count<1 || count>SlotBytes ||
+               !Int32.TryParse(args[5],out slot) || slot< -1 || slot>=SlotCount ||
+               (slot>=0 && parts==null)) {
+                Send(error);
+                return;
+            }
+            int page=navigation;
+            if(slot>=0)owners[slot]=key;
+            partsInFlight++;
+            try {
+                var url=new Uri(Origin+"/part/"+args[2]+"?offset="+offset+"&count="+count);
+                string encoded=null;
+                var bytes=await Task.Run(()=>{
+                    var block=library.Read(url);
+                    if(slot<0 && block!=null)encoded=Convert.ToBase64String(block);
+                    return block;
+                });
+                if(closing || IsDisposed || page!=navigation || web.CoreWebView2.Source!=Page)return;
+                if(bytes==null || bytes.Length!=count){Send(error);return;}
+                if(slot<0) {
+                    Send("partText:"+key+":"+encoded);
+                } else if(owners[slot]==key && parts!=null) {
+                    // A cancelled read may finish after its replacement.
+                    // Only the latest owner of a slot may publish bytes.
+                    var address=IntPtr.Add(parts.Buffer,slot*SlotBytes);
+                    System.Runtime.InteropServices.Marshal.Copy(bytes,0,address,count);
+                    Send("partReady:"+key+":"+slot+":"+count);
+                }
+            } catch(Exception) {
+                if(!closing && !IsDisposed && page==navigation) Send(error);
+            } finally {partsInFlight--;}
         }
 
         private async void Receive(object sender,CoreWebView2WebMessageReceivedEventArgs e)
@@ -97,6 +177,8 @@ namespace Reprise
             try {
                 string text=e.TryGetWebMessageAsString();
                 if(text=="quit"){ ready=true;BeginInvoke(new Action(Close)); }
+                else if(text=="parts:init")OpenParts();
+                else if(text.StartsWith("part:"))await SharePart(text);
                 else if(text=="ready"){ output=""; RefreshDevice(); }
                 else if(text.StartsWith("window:"))FrameCommand(text.Substring(7));
                 else if(text=="tray")BeginInvoke(new Action(MinimizeToTray));

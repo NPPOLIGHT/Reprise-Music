@@ -1,9 +1,24 @@
 import { ADTS, MP3, MP4, WAVE, FLAC, OGG, Input, CustomSource, AudioBufferSink } from 'mediabunny'
-import type { AudioSource } from './file-access.ts'
-import {hosted} from './native.ts'
+import { BLOCK,type AudioSource } from './file-access.ts'
+import {hosted,windows} from './native.ts'
 import { positionAt, totalFrames, turnsAt, seamSamples, type Region } from './loop.ts'
 
 export type AudioDataSource = AudioBuffer | PagedAudio
+// Only pending reads for live playback/preview have priority. A review may
+// decode for minutes and must not permanently starve the visible thumbnails.
+const waiting=new Set<symbol>()
+export const isBuffering=()=>waiting.size>0
+
+export type ReviewPcm = {buffer:AudioBuffer;block:number}
+// An async iterator over already buffered packets can chain microtasks for
+// an entire recording. Explicit task boundaries let paint, seek and abort run.
+function yieldAudio(review=false) {
+  const env=globalThis as typeof globalThis & {scheduler?:{yield?:()=>Promise<void>}}
+  // A chain of boosted scheduler continuations can starve WebView2 input
+  // while processing in-memory PCM. Use an ordinary task in that case.
+  return (!review?env.scheduler?.yield?.():undefined)??new Promise<void>(done=>setTimeout(done,0))
+}
+
 const makeBuffer=(length:number,sampleRate:number,numberOfChannels:number)=>
   new AudioBuffer({length,sampleRate,numberOfChannels})
 
@@ -18,6 +33,7 @@ export class PagedAudio {
   private input:Input
   private sink:AudioBufferSink
   private first:number
+  private reviewSource?:AudioSource
   readonly length:number
   readonly sampleRate:number
   readonly numberOfChannels:number
@@ -33,17 +49,18 @@ export class PagedAudio {
     this.block=Math.min(4*sampleRate,Math.floor(2**20/numberOfChannels))
     this.limit=Math.max(4,Math.min(10,Math.floor(16*1024**2/(this.block*numberOfChannels*4))))
   }
-  static async open(e:AudioSource,signal:AbortSignal) {
+  static async open(e:AudioSource,signal:AbortSignal,head?:AudioBuffer) {
     signal.throwIfAborted()
     // The source also reads ahead when the decoder has already received its
     // page. Stop those workers at cancellation, before a pending read rejects.
+    const reads=new AbortController()
     const abort=()=>input.dispose()
     const input=new Input({formats:[WAVE,FLAC,MP3,MP4,OGG,ADTS],source:new CustomSource({
       getSize:()=>e.size,
-      dispose:()=>signal.removeEventListener('abort',abort),
+      dispose:()=>{signal.removeEventListener('abort',abort);reads.abort()},
       // IPC has higher latency than Blob.slice. Use the library's larger
       // sequential prefetch profile, still reading only the granted local file.
-      read:(from,to)=>e.read(from,to,signal),maxCacheSize:(hosted?8:4)*1024**2,
+      read:(from,to)=>e.read(from,to,reads.signal),maxCacheSize:(hosted?8:4)*1024**2,
       prefetchProfile:hosted?'network':'fileSystem'
     })})
     signal.addEventListener('abort',abort,{once:true})
@@ -56,7 +73,19 @@ export class PagedAudio {
       if (!Number.isSafeInteger(length) || length<rate*.1 || channels>8 || channels<1) throw new Error('无法确定分段音频的长度或声道。')
       signal.throwIfAborted()
       const stream=new PagedAudio(input,new AudioBufferSink(track),first,length,rate,channels)
-      await stream.page(0)
+      // On Windows, thousands of WebCodecs callbacks can crowd out both
+      // playback and the editor. Only consider a bounded, on-demand decode.
+      const ram=(navigator as Navigator & {deviceMemory?:number}).deviceMemory
+      if(windows && e.kind==='FLAC' && !e.file && (ram===undefined || ram>=4) &&
+         rate<=48000 && channels<=2 && stream.duration<=360 &&
+         e.size<=48*1024**2 && length*channels*4<=112*1024**2)stream.reviewSource=e
+      // Only reuse an immutable first page. Each new play still opens a
+      // fresh, authorised source with its own decoder and abort lifetime.
+      if(head && head.length===Math.min(length,stream.block) &&
+         head.numberOfChannels===channels && head.sampleRate===rate) {
+        stream.observe(head,0)
+        stream.reads.set(0,Promise.resolve(head))
+      } else await stream.page(0)
       signal.throwIfAborted()
       return stream
     } catch (err) {
@@ -101,14 +130,20 @@ export class PagedAudio {
     if (result) this.reads.delete(index)
     else {
       result=this.decode(index*this.block)
-      result.catch(()=>this.reads.delete(index))
+      result.catch(()=>{if(this.reads.get(index)===result)this.reads.delete(index)})
     }
     this.reads.set(index,result)
     if(this.reads.size>this.limit) this.reads.delete(this.reads.keys().next().value!)
     return result
   }
-  async read(start:number,count:number) {
+  async read(start:number,count:number,review?:ReviewPcm) {
     if (count<1 || start<0 || start+count>this.length) throw new RangeError('音频读取超出范围')
+    if(review) {
+      const part=makeBuffer(count,this.sampleRate,this.numberOfChannels)
+      for(let ch=0;ch<this.numberOfChannels;ch++)
+        review.buffer.copyFromChannel(part.getChannelData(ch),ch,start)
+      return part
+    }
     if (start%this.block===0 && count===Math.min(this.block,this.length-start))
       return this.page(start/this.block)
     const output=makeBuffer(count,this.sampleRate,this.numberOfChannels)
@@ -124,21 +159,73 @@ export class PagedAudio {
     }
     return output
   }
+  get reviewBytes() {return this.reviewSource?this.length*this.numberOfChannels*4:0}
+  async decodeReview(signal:AbortSignal):Promise<ReviewPcm|undefined> {
+    if(!this.reviewSource)return
+    const source=this.reviewSource
+    // Keep the preloaded windows, NCM conversion and cancellation bounded.
+    // This input is independent of the playback demuxer and its seek queue.
+    const bytes=new Uint8Array(source.size)
+    for(let from=0;from<source.size;from+=3*BLOCK) {
+      signal.throwIfAborted()
+      bytes.set(await source.read(from,Math.min(source.size,from+3*BLOCK),signal),from)
+    }
+    signal.throwIfAborted()
+    // Preserve the FLAC packet boundaries, including rounding where a
+    // downsampling bin spans two packets. Other layouts use the usual path.
+    if(bytes.length<42 || this.first!==0)return
+    const header=new DataView(bytes.buffer)
+    const block=header.getUint16(8)
+    if(header.getUint32(0)!==0x664c6143 || (header.getUint8(4)&127)!==0 ||
+       block<256 || header.getUint16(10)!==block || (header.getUint8(21)&15)!==0 ||
+       header.getUint32(22)!==this.length)return
+    const decoder=new OfflineAudioContext(1,1,this.sampleRate)
+    const buffer=await decoder.decodeAudioData(bytes.buffer)
+    signal.throwIfAborted()
+    await yieldAudio(true)
+    signal.throwIfAborted()
+    if(buffer.length!==this.length || buffer.sampleRate!==this.sampleRate ||
+       buffer.numberOfChannels!==this.numberOfChannels)return
+    const head=await this.page(0)
+    signal.throwIfAborted()
+    for(let ch=0;ch<this.numberOfChannels;ch++) {
+      const a=head.getChannelData(ch),b=buffer.getChannelData(ch)
+      for(let i=0;i<a.length;i++)if(a[i]!==b[i])return
+    }
+    return {buffer,block}
+  }
+  private async *reviewBlocks(review?:ReviewPcm) {
+    if(review) {
+      const {buffer,block}=review
+      const a=buffer.getChannelData(0),b=buffer.numberOfChannels>1?buffer.getChannelData(1):a
+      for(let offset=0;offset<buffer.length;offset+=block)
+        yield {offset,a:a.subarray(offset,offset+block),b:b.subarray(offset,offset+block)}
+      return
+    }
+    for await(const {buffer,timestamp} of this.sink.buffers(this.first,this.first+this.duration)) {
+      if(buffer.sampleRate!==this.sampleRate)throw new Error('音频已更换')
+      const offset=Math.round((timestamp-this.first)*this.sampleRate)
+      const a=buffer.getChannelData(0),b=buffer.numberOfChannels>1?buffer.getChannelData(1):a
+      yield {offset,a,b}
+    }
+  }
   // A bounded, single sequential pass for normal-length songs on phones.
   // Retain only two downsampled channels until the phase check, then send
   // one to the worker. Native-rate PCM stays in the page cache.
-  async overview(signal:AbortSignal) {
+  async overview(signal:AbortSignal,review?:ReviewPcm) {
     const sr=this.sampleRate,stride=Math.max(1,Math.round(sr/4200))
     const n=Math.floor(this.length/stride)
     if(n>2_400_000)throw new RangeError('长音频改用首尾分析')
-    let left=new Float32Array(n),frames=0
+    let left=new Float32Array(n),frames=0,nextYield=performance.now()+8
     const right=new Float32Array(n)
-    for await(const {buffer,timestamp} of this.sink.buffers(this.first,this.first+this.duration)) {
+    for await(const {a,b,offset} of this.reviewBlocks(review)) {
+      if(performance.now()>=nextYield) {
+        await yieldAudio(!!review)
+        nextYield=performance.now()+8
+      }
       signal.throwIfAborted()
-      if(this.closing || buffer.sampleRate!==sr)throw new Error('音频已更换')
-      const offset=Math.round((timestamp-this.first)*sr)
-      const a=buffer.getChannelData(0),b=buffer.numberOfChannels>1?buffer.getChannelData(1):a
-      const stop=Math.min(buffer.length,n*stride-offset)
+      if(this.closing)throw new Error('音频已更换')
+      const stop=Math.min(a.length,n*stride-offset)
       let i=Math.max(0,-offset)
       frames+=Math.max(0,stop-i)
       while(i<stop) {
@@ -153,6 +240,11 @@ export class PagedAudio {
     if(frames<this.length*.97)throw new Error('音频预览不完整')
     let l=0,r=0,both=0
     for(let i=0;i<n;i++) {
+      if((i&65535)===0 && performance.now()>=nextYield) {
+        await yieldAudio(!!review)
+        signal.throwIfAborted()
+        nextYield=performance.now()+8
+      }
       l+=left[i]**2;r+=right[i]**2;both+=(left[i]+right[i])**2
       const bin=Math.floor(i*this.peaks.length/n)
       this.peaks[bin]=Math.max(this.peaks[bin],Math.abs(left[i]),Math.abs(right[i]))
@@ -198,6 +290,7 @@ export function scheduleStream(
   const nodes=new Set<AudioBufferSourceNode>()
   const played:{start:number;frames:number;when:number}[]=[]
   let closed=false,planned=0,next=0,timer=0,done=0,reserved=offset
+  const ticket=Symbol()
   let splice:AudioBuffer|undefined
   const clock=(now:number)=>{
     while(played.length && now>=played[0].when+played[0].frames/sr) {
@@ -210,27 +303,36 @@ export function scheduleStream(
   }
   async function pump() {
     try {
+      // Retire old runs even while the UI is hidden. Keep a short history
+      // so the sleep timer can still report its exact earlier cut-off.
+      clock(ctx.currentTime-30)
       while(!closed && planned<duration && (planned===0 || next-ctx.currentTime<9)) {
         const run=segmentAt(offset,planned,source.length,source.block,loop)
         const n=Math.min(duration-planned,run.frames)
         if(n<=0) throw new Error('分段播放位置异常')
         reserved=offset+planned+n
+        waiting.add(ticket)
         if (loop && run.start<loop.b && loop.b-run.start<=sr*12 && turnsAt(offset+planned,loop)<(loop.limit??Infinity)) {
           // Prefetch the return path ahead of playback. Retain the actual mix
           // so evicting the A-1 or B-1 pages never causes late splice work.
           if (loop.fade>=2 && !splice) splice=await source.seam(loop)
           if(closed) return
           await source.page(Math.floor(loop.a/source.block))
+          if(closed)return
         }
         const data=run.seam?splice!:await source.page(Math.floor(run.start/source.block))
         if(closed) return
+        waiting.delete(ticket)
         if (!data) throw new Error('接缝缓存不可用')
         const from=run.seam?run.start-loop!.b+loop!.fade:run.start%source.block
         const node=ctx.createBufferSource()
         node.buffer=data
         node.connect(gain)
         if (!planned || next<ctx.currentTime) {
-          next=Math.ceil((ctx.currentTime+.045)*ctx.sampleRate)/ctx.sampleRate
+          // Page zero is primed. A fresh start can use a short lead, while
+          // seeks and recovery from a late read keep the longer runway.
+          const lead=!planned && !offset && !loop && preview===undefined ? .015 : .045
+          next=Math.ceil((ctx.currentTime+lead)*ctx.sampleRate)/ctx.sampleRate
           if(!planned) {
             gain.gain.setValueAtTime(0,next)
             gain.gain.linearRampToValueAtTime(1,next+.006)
@@ -253,7 +355,8 @@ export function scheduleStream(
         }
       }
       if (!closed && planned<duration) timer=window.setTimeout(pump,1000)
-    } catch(err) {if (!closed) failed(err)}
+    } catch(err) {queueMicrotask(()=>{if (!closed) failed(err)})}
+    finally {waiting.delete(ticket)}
   }
   void pump()
   return {
@@ -269,6 +372,7 @@ export function scheduleStream(
     },
     stop(at) {
       closed=true
+      waiting.delete(ticket)
       clearTimeout(timer)
       for(const node of nodes) {
         node.onended=()=>node.disconnect()

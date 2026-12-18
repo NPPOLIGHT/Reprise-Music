@@ -139,6 +139,10 @@ with sync_playwright() as pw:
     assert b'.wav' not in package and b'zero' not in package and b'\\Users' not in package
     esc()
     print('Named presets, LRC, batch, drag ordering, local-only JSON/M3U8 verified')
+    expect(find('infinite')).to_have_attribute('aria-pressed','false')
+    expect(find('mode')).to_have_value('list')
+    click('infinite')
+    expect(find('infinite')).to_have_attribute('aria-pressed','true')
     # In a file-only browser the entire folder becomes offline on reload.
     # Keep the parked session even across a second cold start, then re-grant
     # the same content under a different name and in a different order.
@@ -153,9 +157,21 @@ with sync_playwright() as pw:
     expect(find('title')).to_have_text('Moved')
     settle()
     now=p.evaluate("JSON.parse(localStorage.getItem('reprise.session'))")
-    assert all(last[k]==now[k] for k in ('song','ids','past','future','pending','mode','remaining'))
+    assert all(last[k]==now[k] for k in ('song','ids','past','future','pending','mode'))
     assert abs(last['time']-now['time'])<.001
     assert find('play').get_attribute('aria-label')=='播放'
+    expect(find('infinite')).to_have_attribute('aria-pressed','false')
+    expect(find('mode')).to_have_value('list')
+    click('infinite')
+    expect(find('infinite')).to_have_attribute('aria-pressed','true')
+    resumed=p.evaluate("JSON.parse(localStorage.getItem('reprise.session'))")
+    assert resumed['remaining']==last['remaining']==2
+    assert abs(last['time']-resumed['time'])<.001
+    click('customize')
+    expect(find('a')).to_have_value('00:01.100')
+    expect(find('b')).to_have_value('00:02.200')
+    expect(find('repeatCount')).to_have_value('2')
+    click('cancel')
     print('Offline starts and content-based session restore verified')
     begin(browser,'Renamed')
     make_preset('主体',1.5,6,0)
@@ -179,8 +195,9 @@ with sync_playwright() as pw:
     tools('showLyrics')
     expect(find('lyricOffset')).to_have_value('100')
     esc()
-    click('navLists')
-    p.locator('.playlistName').first.click()
+    expect(find('playlistRows')).to_be_visible()
+    p.locator('#playlistRows .playlistRow').first.click()
+    assert not p.locator('dialog[open]').count()
     assert p.locator('#songs .songButton').count()==2
     assert 'Renamed' in find('songs').inner_text()
     click('moreTools')
@@ -263,7 +280,11 @@ with sync_playwright() as pw:
     }""")
     expect(find('title')).to_have_text('Concert',timeout=15000)
     settle()
+    assert p.evaluate('window.analysisCount')==0
+    click('customize')
+    expect(find('choiceText')).to_have_text('整曲保留',timeout=15000)
     assert p.evaluate('window.analysisCount')==1
+    click('cancel')
     p.locator('aside button[data-view=demo]').click()
     p.locator('#songs .songButton').first.click()
     expect(find('title')).to_have_text('潮汐之外')
@@ -273,7 +294,10 @@ with sync_playwright() as pw:
     p.locator('#songs .songButton[title="Concert.wav"]').click()
     expect(find('title')).to_have_text('Concert')
     settle()
+    click('customize')
+    expect(find('choiceText')).to_have_text('整曲保留')
     assert p.evaluate('window.analysisCount')==count
+    click('cancel')
     print('Paged audio reopened without recomputing analysis')
     assert not errors, errors
     browser.close()

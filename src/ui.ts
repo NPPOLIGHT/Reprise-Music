@@ -3,11 +3,11 @@ import {
   SkipBack, SkipForward, RotateCcw, RotateCw, Play, Pause, Volume1, Volume2, VolumeX, ScanLine,
   Repeat, Headphones, LocateFixed, Plus, Minus, SlidersHorizontal, HardDrive, Undo2, X,
   FileMusic, Check, AudioLines, CircleStop, ListEnd, Clock3, Heart, Disc3,
-  Search, Library, ChevronUp, Folder, Shuffle, ListRestart, FolderOpen, ArrowLeft
+  Search, Library, ChevronUp, Folder, Shuffle, ListRestart, FolderOpen, ArrowLeft, Scissors
 } from 'lucide'
 
 const icons = {
-  infinity: InfinityIcon, list: ListMusic, add: FolderPlus, repeat: Repeat1, down: ChevronDown,
+  trim: Scissors, infinity: InfinityIcon, list: ListMusic, add: FolderPlus, repeat: Repeat1, down: ChevronDown,
   prev:SkipBack, next:SkipForward, back:RotateCcw, forward:RotateCw, play:Play, pause:Pause,
   volume:Volume2, quiet:Volume1, mute:VolumeX, scan:ScanLine, loop:Repeat, phones:Headphones, pin:LocateFixed,
   plus:Plus, minus:Minus, fade:SlidersHorizontal, disk:HardDrive, undo:Undo2, close:X,

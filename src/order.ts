@@ -22,7 +22,7 @@ export class PlayOrder {
       if(this.past.length>200)this.past.shift()
     }
   }
-  route(current:string,direction:number,shuffle:boolean,available:Set<string>,random=Math.random) {
+  route(current:string,direction:number,shuffle:boolean,available:Set<string>,random=Math.random,playing=current) {
     const visible=this.ids.filter(id=>available.has(id))
     const pop=(stack:string[])=>{
       while(stack.length) {
@@ -35,7 +35,8 @@ export class PlayOrder {
       if(previous) { this.future.push(current);return previous }
     }
     if (direction>0) {
-      this.remember(current)
+      // Rapid skips advance the cursor without adding unheard entries to history.
+      this.remember(playing)
       if(shuffle) {
         const next=pop(this.future)
         if(next)return next

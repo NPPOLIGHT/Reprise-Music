@@ -71,13 +71,13 @@ def layouts(p):
         for theme in ["prism","lines","night","paper","classic"]:
             pick_theme(p,theme)
             sels=["#appearance","#stats","#play","#open","#queue","#expand","#moreTools"]
-            if not mobile: sels+=["#customize","#timer","#next","#prev"]
+            if not mobile: sels+=["#customize","#infinite","#mode","#timer","#next","#prev"]
             bad=p.evaluate(checkjs,sels)
             if bad: issues.append((theme,width,"library",bad))
             if mobile:
                 p.locator("#expand").click()
                 p.wait_for_timeout(220)
-                bad=p.evaluate(checkjs,["#play","#timer","#customize","#mode","#like","#next","#prev","#queue","#collapse"])
+                bad=p.evaluate(checkjs,["#play","#timer","#customize","#infinite","#mode","#like","#next","#prev","#queue","#collapse"])
                 if bad: issues.append((theme,width,"detail",bad))
             if theme=="prism":
                 p.locator("#customize").click()
@@ -117,7 +117,8 @@ def run(player,full):
             ready()
         p.goto(player.as_uri())
         ready()
-        assert value('theme')=='prism' and value('mode')=='body'
+        assert value('theme')=='prism' and value('mode')=='list'
+        expect(loc('infinite')).to_have_attribute('aria-pressed','false')
         assert p.locator('#songs li').count()==3 and text('title')=='潮汐之外'
         pick_theme(p,'prism',True)
         click('customize')
@@ -137,12 +138,21 @@ def run(player,full):
         assert loc('play').get_attribute('aria-label')=='播放'
         val('a','3.25');val('b','9.500')
         click("save")
+        assert value('mode')=='list'
+        expect(loc('infinite')).to_have_attribute('aria-pressed','false')
         click("stats")
         p.wait_for_timeout(360)
         assert text('statTime')=='0 秒',text('statTime')
         p.keyboard.press('Escape')
+        loc('mode').select_option('shuffle')
+        click('infinite')
+        expect(loc('infinite')).to_have_attribute('aria-pressed','true')
+        assert value('mode')=='shuffle'
         p.reload();ready()
         assert value('dust')=='77'
+        assert value('mode')=='shuffle'
+        expect(loc('infinite')).to_have_attribute('aria-pressed','false')
+        loc('mode').select_option('list')
         click("customize")
         assert value("a")=='00:03.250' and value("b")=='00:09.500'
         click("reset");click("cancel");click("customize")
@@ -156,7 +166,8 @@ def run(player,full):
             wait_title(name)
             click("play")
             click("customize")
-            assert period in text("hint"),text("hint")
+            expect(loc('custom')).to_be_visible()
+            expect(loc('hint')).to_contain_text(period)
             click("cancel")
         loc("find").fill("玻璃")
         assert p.locator('#songs li').count()==1
@@ -174,7 +185,8 @@ def run(player,full):
                 val("a","1.250");val("b","2.750")
                 click("save")
             elif title=="无标记":
-                assert value("a")=="00:00.000" and text("choiceText")=="整曲保留"
+                expect(loc('choiceText')).to_have_text('整曲保留')
+                assert value("a")=="00:00.000"
                 click("cancel")
             else:
                 assert value("a")=="00:01.250" and value("b")=="00:02.750"
@@ -183,6 +195,9 @@ def run(player,full):
         p.wait_for_timeout(520)
         assert text("title")=="重命名"
         print("All three demos, file markers, renamed file, malformed import, search and likes passed",flush=True)
+        expect(loc('infinite')).to_have_attribute('aria-pressed','false')
+        click('infinite')
+        expect(loc('infinite')).to_have_attribute('aria-pressed','true')
         click("play")
         p.locator("body.playing").wait_for()
         click("timer")
@@ -205,6 +220,8 @@ def run(player,full):
         click('timer');click('cancelTimer')
         assert loc('timer').get_attribute('title')=='定时关闭'
         p.reload();ready()
+        assert value('mode')=='list'
+        expect(loc('infinite')).to_have_attribute('aria-pressed','false')
         click('stats');p.wait_for_timeout(340)
         assert total==text("statTime")
         p.keyboard.press('Escape')

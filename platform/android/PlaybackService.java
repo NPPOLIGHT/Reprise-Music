@@ -33,7 +33,8 @@ public final class PlaybackService extends Service {
     private AudioManager audio;
     private NotificationManager notifications;
     private AudioFocusRequest request;
-    private boolean held, mixing, resumeAfterFocus, foreground, ending;
+    private boolean foreground, ending;
+    private final PlaybackFocus focus=new PlaybackFocus();
     private String published="";
     private final Runnable expirePause=() -> endSession();
     private final Runnable deadline=() -> player.command("deadline");
@@ -41,7 +42,7 @@ public final class PlaybackService extends Service {
     private final BroadcastReceiver noisy=new BroadcastReceiver() {
         @Override public void onReceive(Context context,Intent intent) {
             if (AudioManager.ACTION_AUDIO_BECOMING_NOISY.equals(intent.getAction())) {
-                resumeAfterFocus=false;
+                userPause();
                 player.command("pause");
             }
         }
@@ -70,20 +71,19 @@ public final class PlaybackService extends Service {
     }
 
     private void releaseFocus() {
-        if (held) audio.abandonAudioFocusRequest(request);
-        held=false;
+        if (focus.release()) audio.abandonAudioFocusRequest(request);
     }
     private void focusChanged(int change) {
-        if (mixing || ending) return;
+        if (ending || !focus.held) return;
         if (change==AudioManager.AUDIOFOCUS_GAIN) {
-            if (resumeAfterFocus) player.command("play");
-            resumeAfterFocus=false;
-        } else if (change==AudioManager.AUDIOFOCUS_LOSS) {
-            held=false;
-            resumeAfterFocus=false;
-            player.command("pause");
+            String action=focus.gain(lastDeadline,System.currentTimeMillis());
+            if ("deadline".equals(action)) userPause();
+            if (action!=null) player.command(action);
         } else if (change<0) {
-            resumeAfterFocus=player.state.optBoolean("playing");
+            if (change==AudioManager.AUDIOFOCUS_LOSS) {
+                releaseFocus();
+                if (!player.state.optBoolean("playing")) sync();
+            } else focus.interrupt(player.state.optBoolean("playing"));
             player.command("pause");
         }
     }
@@ -108,11 +108,19 @@ public final class PlaybackService extends Service {
                 .addAction(android.R.drawable.ic_media_next,"下一首",commandIntent("next",3))
                 .build();
     }
-    private void promote(Notification note) {
-        if (Build.VERSION.SDK_INT>=29)
-            startForeground(ID,note,ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
-        else startForeground(ID,note);
-        foreground=true;
+    private boolean promote(Notification note) {
+        try {
+            if (Build.VERSION.SDK_INT>=29)
+                startForeground(ID,note,ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+            else startForeground(ID,note);
+            foreground=true;
+            return true;
+        } catch (IllegalStateException | SecurityException denied) {
+            // Android can reject promotion even after accepting service startup.
+            player.command("serviceDenied");
+            endSession();
+            return false;
+        }
     }
     @Override public int onStartCommand(Intent intent,int flags,int id) {
         if (intent!=null && intent.getAction()!=null) {
@@ -120,30 +128,36 @@ public final class PlaybackService extends Service {
             if ("toggle".equals(action))action=player.state.optBoolean("playing")?"pause":"play";
             boolean starting="play".equals(action)||"next".equals(action)||"previous".equals(action)||action.startsWith("car:");
             if (!foreground && starting) {
-                promote(notification(true,"余韵","正在准备播放"));
+                if (!promote(notification(true,"余韵","正在准备播放"))) return START_NOT_STICKY;
                 handler.removeCallbacks(expirePause);
                 handler.postDelayed(expirePause,120000);
             }
-            if ("pause".equals(action))resumeAfterFocus=false;
+            if ("pause".equals(action)) userPause();
             player.command(action);
             if ("stop".equals(intent.getAction())) endSession();
         } else {
-            promote(notification(true,"余韵","正在播放"));
+            if (!promote(notification(true,"余韵","正在播放"))) return START_NOT_STICKY;
             sync();
         }
         return START_NOT_STICKY;
     }
-    void userPause(){resumeAfterFocus=false;}
+    void userPause() {
+        // A paused WebView may not emit a second pause acknowledgement.
+        focus.cancelResume();
+        if (!player.state.optBoolean("playing")) sync();
+    }
     void sync() {
         if (ending) return;
         JSONObject s=player.state;
         boolean play=s.optBoolean("playing");
-        mixing=s.optBoolean("mix");
+        boolean mixing=s.optBoolean("mix");
+        if (focus.shouldRelease(play,mixing)) releaseFocus();
+        boolean interrupted=!play && focus.waiting();
         String title=s.optString("title","余韵");
         String artist=s.optString("artist","");
         long position=s.optLong("position");
         long duration=s.optLong("duration");
-        String key=title+"\n"+artist+"\n"+duration+"\n"+play;
+        String key=title+"\n"+artist+"\n"+duration+"\n"+play+"\n"+interrupted;
         if (!published.equals(key) || (play && !foreground)) {
             published=key;
             player.widget();
@@ -153,19 +167,24 @@ public final class PlaybackService extends Service {
                     .putLong(MediaMetadata.METADATA_KEY_DURATION,duration).build());
             Notification note=notification(play,title,artist);
             handler.removeCallbacks(expirePause);
-            if (play) promote(note);
-            else {
+            if (play) {
+                if (!promote(note)) return;
+            } else if (interrupted && foreground) {
+                // Retain a bounded foreground grace period for calls. Promoting
+                // from the background on AUDIOFOCUS_GAIN can be denied.
+                notifications.notify(ID,note);
+                handler.postDelayed(expirePause,600000);
+            } else {
                 stopForeground(STOP_FOREGROUND_DETACH);
                 foreground=false;
                 notifications.notify(ID,note);
                 handler.postDelayed(expirePause,120000);
             }
         }
-        if (mixing) { resumeAfterFocus=false; releaseFocus(); }
-        else if (play && !held) {
-            held=audio.requestAudioFocus(request)==AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
-            if (!held) player.command("focusDenied");
-        } else if (!play && !resumeAfterFocus) releaseFocus();
+        if (!mixing && play && !focus.held) {
+            focus.held=audio.requestAudioFocus(request)==AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+            if (!focus.held) player.command("focusDenied");
+        }
 
         long actions=PlaybackState.ACTION_PLAY_PAUSE|PlaybackState.ACTION_PLAY|PlaybackState.ACTION_PAUSE|
                 PlaybackState.ACTION_SKIP_TO_NEXT|PlaybackState.ACTION_SKIP_TO_PREVIOUS|

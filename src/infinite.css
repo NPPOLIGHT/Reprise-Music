@@ -1,0 +1,48 @@
+/* Keep Play over the centre of the timeline. The queue takes the space
+   opposite the two repeat controls and yields first on narrow screens. */
+#dock .centerControls .buttons {
+  --key:36px;
+  --space:clamp(7px,1.15vw,18px);
+  display:grid;
+  grid-template-columns:repeat(3,var(--key)) max-content var(--key) minmax(var(--key),calc(2 * var(--key) + var(--space)));
+  justify-items:center;
+  gap:var(--space);
+}
+#dock #infinite {
+  position:relative;
+  touch-action:manipulation;
+  color:inherit;
+  --selected:var(--red);
+}
+#dock #infinite svg {width:22px;height:22px}
+#dock #infinite::after {
+  content:"";position:absolute;bottom:17%;left:50%;
+  width:4px;height:4px;border-radius:50%;background:currentColor;
+  opacity:0;transform:translateX(-50%) scale(.4);pointer-events:none;
+}
+#dock #infinite[aria-pressed=true] {color:var(--selected)}
+#dock #infinite[aria-pressed=true] svg {transform:translateY(-1px);stroke-width:2.25}
+#dock #infinite[aria-pressed=true]::after {opacity:1;transform:translateX(-50%) scale(1)}
+[data-theme=classic] .expanded #dock #infinite {--selected:#ff9aa6}
+[data-theme=prism] #dock #infinite {--sky-offset:117px}
+[data-theme=prism] #dock #infinite::before {animation-delay:-5.5s}
+[data-theme=lines] #dock #infinite[aria-pressed=true] svg {stroke-width:1.8}
+[data-theme=lines] #dock #infinite::after {border-radius:0;width:13px;height:1px}
+@media(prefers-reduced-motion:no-preference) {
+  #infinite svg {transition:transform .22s,stroke-width .22s}
+  #infinite::after {transition:opacity .19s,transform .24s}
+}
+@media(max-width:745px) {
+  body:not(.expanded) #dock .buttons {display:flex;gap:12px}
+  body:not(.expanded) #dock #infinite {display:none}
+  body.expanded #dock .centerControls .buttons {
+    --key:clamp(36px,11vw,44px);
+    --space:clamp(3px,5vw - 13px,24px);
+    gap:var(--space);justify-content:center;margin-inline:-3vw;
+  }
+  body.expanded #dock .buttons :is(.icon:not(#play),#modeLabel) {width:var(--key);height:var(--key)}
+  body.expanded #dock #infinite svg {width:25px;height:25px}
+}
+@media(forced-colors:active) {
+  #dock #infinite[aria-pressed=true] {outline:2px solid Highlight;outline-offset:-2px}
+}

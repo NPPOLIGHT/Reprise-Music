@@ -69,8 +69,13 @@ def check(player,folder):
         click=lambda key:find(key).click()
         def ready():
             p.locator('#dock[aria-busy=false]').wait_for()
-        def audible():
-            p.wait_for_function('()=>window.peak()>.001',timeout=12000)
+        def audible(after=-1):
+            # The analyser may still hold samples from before a seek.
+            # Require the new cursor to advance and both peak checks to pass.
+            p.wait_for_function("""after=>{
+              const [m,s]=document.querySelector('#elapsed').innerText.split(':').map(Number)
+              return 60*m+s>after && window.peak()>.001
+            }""",arg=after,timeout=12000)
             p.wait_for_timeout(260)
             assert p.evaluate('peak()')>.001
         def set_value(key,value):
@@ -92,7 +97,7 @@ def check(player,folder):
             click('play')
             audible()
             seek(655)
-            audible()
+            audible(seconds*.655)
             click('play')
             assert p.evaluate('window.bulk')==[],name
             print('Paged',name,'seconds',m*60+s,'no whole-file decoder calls',flush=True)
@@ -111,6 +116,10 @@ def check(player,folder):
         click('customize');click('duplicate')
         set_value('a','61:40.500');set_value('b','89:58.000');set_value('repeatCount',2)
         click('save')
+        expect(find('mode')).to_have_value('whole')
+        expect(find('infinite')).to_have_attribute('aria-pressed','false')
+        click('infinite')
+        expect(find('infinite')).to_have_attribute('aria-pressed','true')
         for j in range(15):
             seek((j*127)%985)
         seek(999) # 89:54.600

@@ -4,7 +4,7 @@ import {icon} from './ui.ts'
 // The actual select remains the single source of truth for forms, keyboard
 // focus, persistence, programmatic updates and accessibility.
 const modeIcons:Record<string,Parameters<typeof icon>[0]>={
-  body:'repeat',list:'nextList',shuffle:'shuffle',whole:'loop',once:'end'
+  list:'nextList',shuffle:'shuffle',whole:'repeat',once:'end'
 }
 const nativeOnly=()=>!('showPopover' in HTMLElement.prototype) || matchMedia('(forced-colors: active)').matches
 function field(e:Event) {
@@ -47,7 +47,7 @@ function openChoices(source:HTMLSelectElement) {
     box.classList.add('playModes')
     const title=document.createElement('div')
     title.className='choicesTitle'
-    title.textContent='播放模式'
+    title.textContent=source.dataset.override?'选择后退出无限循环':'播放模式'
     title.setAttribute('aria-hidden','true')
     box.append(title)
   }
@@ -92,7 +92,7 @@ function openChoices(source:HTMLSelectElement) {
     const option=options[cursor]
     dismissChoices()
     if (!source.isConnected || source.disabled || !option || option.matches(':disabled') ||
-      source.options[cursor]!==option || source.selectedIndex===cursor)return
+      source.options[cursor]!==option || (source.selectedIndex===cursor && !source.dataset.override))return
     source.selectedIndex=cursor
     source.dispatchEvent(new Event('input',{bubbles:true}))
     source.dispatchEvent(new Event('change',{bubbles:true}))

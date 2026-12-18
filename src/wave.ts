@@ -35,7 +35,7 @@ export function paintWave(peaks:Float32Array, data:{length:number;sampleRate:num
     for (let i=Math.floor(j/count*peaks.length);i<(j+1)/count*peaks.length;i++) {
       mean+=peaks[i]; n++
     }
-    const size=Math.max(2,(h-8)*(mean/n/peak)**0.8)
+    const size=Math.max(2,(h-8)*(n?mean/n/peak:0)**0.8)
     ctx.fillStyle=used && t>=a && t<b ? accent : '#8a909f'
     const width=w/count*0.65
     ctx.beginPath()

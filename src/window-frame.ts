@@ -1,7 +1,7 @@
 import {windows, android, onHost, sendHost} from './native.ts'
 
-// Only the Windows host opts into a custom frame, after enabling WebView2's
-// native drag regions. The browser edition, gallery and Android get no chrome.
+// Only the Windows host opts in. Resolve pointer targets on demand so the
+// renderer never needs to publish drag regions for a scrolling music library.
 if (windows && (window as Window & {repriseFrame?:boolean}).repriseFrame) {
   const html=document.documentElement
   const actions=document.createElement('div')
@@ -31,6 +31,39 @@ if (windows && (window as Window & {repriseFrame?:boolean}).repriseFrame) {
   document.getElementById('detail')!.append(drag)
   document.body.append(actions)
   html.dataset.frame='integrated'
+
+  function caption(target:EventTarget|null) {
+    if(!(target instanceof Element) || target.closest(
+      'button,input,select,textarea,a,label,dialog,nav,.quick,[contenteditable],[role=button],[role=slider]'))return false
+    return !!target.closest('aside .brand,.toolbar,#detailDrag,#windowActions') ||
+      (html.dataset.theme==='paper' && target.matches('aside'))
+  }
+  // Leave plain clicks with the WebView so a double-click can maximize it.
+  // Start the native move loop only once a primary press becomes a drag.
+  let press:{id:number;x:number;y:number}|undefined
+  document.addEventListener('pointerdown',e=>{
+    if(!e.isPrimary)return
+    press=e.button===0 && caption(e.target) ? {id:e.pointerId,x:e.clientX,y:e.clientY} : undefined
+  })
+  document.addEventListener('pointermove',e=>{
+    if(!press || press.id!==e.pointerId)return
+    if(!(e.buttons&1)){press=undefined;return}
+    if(Math.max(Math.abs(e.clientX-press.x),Math.abs(e.clientY-press.y))<2)return
+    press=undefined
+    sendHost('window:Drag')
+  })
+  const reset=(e:PointerEvent)=>{if(press?.id===e.pointerId)press=undefined}
+  document.addEventListener('pointercancel',reset)
+  document.addEventListener('pointerup',reset)
+  window.addEventListener('blur',()=>{press=undefined})
+  document.addEventListener('dblclick',e=>{
+    if(e.button===0 && caption(e.target))sendHost('window:Maximize')
+  })
+  document.addEventListener('contextmenu',e=>{
+    if(!caption(e.target))return
+    e.preventDefault()
+    sendHost('window:Menu')
+  })
   onHost(command=>{
     if(command!=='window:maximized' && command!=='window:normal')return
     const large=command==='window:maximized'

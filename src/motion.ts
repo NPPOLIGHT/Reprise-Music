@@ -1,5 +1,5 @@
 import {MotionEnvelope} from './easing.ts'
-import {rimSpeed} from './rim-speed.ts'
+import {RimClock} from './rim-speed.ts'
 import { Glints } from './sparkle.ts'
 
 // One analyser samples the playback bus only. No microphone, no file
@@ -78,14 +78,31 @@ export class Spectrum {
 
 export function connectMotion(node:AudioNode) {
   const spectrum=new Spectrum(node)
-  const glints=new Glints()
+  const glints=new Glints(),rim=new RimClock()
+  const lights=document.getElementById('starlight')!.style
+  const turn=document.getElementById('discArt')!.style
+  const record=document.querySelector<HTMLElement>('.record')!.style
+  const sleeve=document.querySelector<HTMLElement>('.sleeve')!
+  const backdrop=document.querySelector<HTMLElement>('.backdrop')!.style
   const wide=makeCanvas('.collection','soundField',940,296)
   const ring=makeCanvas('.record','soundRing',800,800)
   const mini=makeCanvas('.miniCover','soundMini',110,110)
   const root=document.documentElement
   const body=document.body
   const reduced=matchMedia('(prefers-reduced-motion: reduce)')
-  const ease=new MotionEnvelope(),pace=rimSpeed()
+  const ease=new MotionEnvelope()
+  let fieldVisible=false,sleeveVisible=false
+  const viewport=new IntersectionObserver(entries=>{
+    for(const entry of entries) {
+      if(entry.target===sleeve)sleeveVisible=entry.isIntersecting
+      else fieldVisible=entry.isIntersecting
+    }
+    // The idle wave also needs a repaint after a resize or returning to
+    // the top. Observing the canvas honors each theme's display rules.
+    if(fieldVisible)wake()
+  })
+  viewport.observe(wide.canvas)
+  viewport.observe(sleeve)
   const idle=blank()
   let active=false,last=0,ticket=0,mirrored=false
   let lastSignal=idle
@@ -104,18 +121,33 @@ export function connectMotion(node:AudioNode) {
     const tech=theme==='prism', thin=theme==='lines', dark=theme==='night', paper=theme==='paper'
     const accent=tech?'#88dfff':thin?'#171a19':dark?'#6fe5c8':paper?'#98442b':'#e14259'
     const detail=body.classList.contains('expanded')
-    const v=body.style
-    glints.update(tech && allowed(),playing?e.loud:0,e.treble)
+    // Keep inherited signals off body. Updating one value there forces
+    // every invisible playlist row to participate in style recalculation.
+    const energy=e.loud.toFixed(3),kick=(e.bass*.42+e.hit*.58).toFixed(3),response=mix.toFixed(4)
+    glints.update(tech && allowed(),playing?e.loud:0,e.treble,rim)
     body.classList.toggle('reacting',live)
-    if(tech && live)body.classList.add('heard')
-    if(tech)pace(ease.speed)
-    v.setProperty('--energy',e.loud.toFixed(3))
-    v.setProperty('--kick',(e.bass*.42+e.hit*.58).toFixed(3))
-    v.setProperty('--response',mix.toFixed(4))
-    document.getElementById('discArt')!.style.setProperty('--turn',ease.rotation.toFixed(2)+'deg')
+    if(tech && live && !body.classList.contains('heard'))body.classList.add('heard')
+    if(tech)rim.update(live,ease.speed,kick)
+    lights.setProperty('--energy',energy)
+    lights.setProperty('--kick',kick)
+    if(detail) {
+      record.setProperty('--kick',kick)
+      record.setProperty('--energy',energy)
+      record.setProperty('--response',response)
+      backdrop.setProperty('--energy',energy)
+      turn.setProperty('--turn',ease.rotation.toFixed(2)+'deg')
+    } else {
+      mini.canvas.style.setProperty('--response',response)
+      if(fieldVisible)wide.canvas.style.setProperty('--response',response)
+      if(sleeveVisible) {
+        sleeve.style.setProperty('--kick',kick)
+        sleeve.style.setProperty('--energy',energy)
+      }
+    }
     if (!live && !thin && !tech)return
 
-    if ((!detail || !live) && !paper && !dark && (window.innerWidth>745 || thin)) {
+    const paintField=fieldVisible && (!detail || !live)
+    if (paintField && !paper && !dark) {
       wide.clearRect(0,0,940,296)
       if (thin||tech) {
         // One continuous family of curves. At rest, use the same harmonics
@@ -146,14 +178,14 @@ export function connectMotion(node:AudioNode) {
           wide.fillRect(i*19.65,148-h/2,8,h)
         }
       }
-    } else if (!detail && dark) {
+    } else if (paintField && dark) {
       wide.clearRect(0,0,940,296)
       for(let i=0;i<48;i++) {
         const h=5+224*amount*e.bands[i]
         wide.fillStyle='rgba(139,255,221,'+(.45+.5*e.bands[i])+')'
         wide.fillRect(i*19.6,286-h,11,h)
       }
-    } else if (!detail && paper) {
+    } else if (paintField && paper) {
       wide.clearRect(0,0,940,296)
       wide.strokeStyle=accent;wide.lineWidth=5;wide.beginPath()
       for(let j=0;j<940;j++){
@@ -232,16 +264,19 @@ export function connectMotion(node:AudioNode) {
     if(active || mirrored || ease.amount>0)ticket=requestAnimationFrame(frame)
   }
   function wake() {
-    if(!ticket && allowed())ticket=requestAnimationFrame(frame)
+    if(!ticket && allowed()) {
+      if(!active && !mirrored)last=0
+      ticket=requestAnimationFrame(frame)
+    }
   }
   function motionState() {
+    if(root.dataset.theme!=='prism' || !allowed())rim.stop()
     if(!allowed()){
       cancelAnimationFrame(ticket);ticket=last=0
       ease.reset()
-      pace(1)
-      glints.update(false,0,0)
+      glints.update(false,0,0,rim)
       body.classList.remove('reacting','motionReady')
-      for(const name of ['--response','--energy','--kick'])body.style.setProperty(name,'0')
+      for(const style of [record,mini.canvas.style,wide.canvas.style])style.setProperty('--response','0')
       if(active)relay(idle)
       return
     }

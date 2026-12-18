@@ -1,0 +1,115 @@
+/* Inline playlists share the listening view's navigation and accent. */
+#playlistGroup {min-width:0;margin:19px 0 16px}
+#playlistGroup>div:first-child {display:flex;align-items:center;gap:2px;padding-inline:5px}
+#library #playlistGroup :is(.icon,#navLists) {
+  height:34px;margin:0;padding:0;color:var(--tone);flex-direction:row;justify-content:center;
+}
+#library #playlistGroup .icon {width:30px;flex:none}
+#library #playlistGroup :is(.icon,#navLists):hover {color:var(--ink)}
+#library #playlistGroup .icon svg {width:17px;height:17px}
+#library #playlistGroup #navLists {flex:1;justify-content:flex-start;gap:3px;font-size:13px}
+#library #playlistGroup #navLists svg {width:14px;height:14px;transition:transform .17s}
+#navLists[aria-expanded=true] svg {transform:rotate(90deg)}
+#playlistRows {display:grid;grid-template-columns:minmax(0,1fr);gap:5px;margin-top:6px}
+#library #playlistRows .playlistRow {
+  height:56px;margin:0;width:100%;padding:7px 10px;gap:10px;text-align:left;
+  justify-content:flex-start;font-size:14px;color:var(--ink);flex-direction:row
+}
+.playlistRow img {display:block;flex:none;width:36px;height:36px;background:var(--control);border-radius:6px;object-fit:cover}
+.playlistRow>span {min-width:0}
+.playlistRow strong,.playlistRow span span {display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.playlistRow strong {font-weight:450}
+@media(min-width:746px) {
+  html:not([data-theme=night]) aside .playlistRow strong {
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
+    white-space:normal;overflow-wrap:anywhere;line-height:1.22
+  }
+  html:not([data-theme=night]) aside .playlistRow span span {margin-top:1px}
+}
+.playlistRow span span {color:var(--tone);font-size:11px;margin-top:3px;font-variant-numeric:tabular-nums}
+.playlistRow.active strong {font-weight:620;color:var(--red)}
+#library #firstPlaylist {font-size:13px;color:var(--tone);height:42px;margin:0;gap:6px;justify-content:center}
+[data-theme=lines] .playlistRow img,[data-theme=paper] .playlistRow img {border-radius:0}
+#library.playlistView .sleeve {display:block}
+#library.playlistView .sleeve img {display:block;height:100%}
+#library.playlistView h1 {
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;line-height:1.32;
+}
+#editPlaylistCover {
+  display:block;position:absolute;inset:0;z-index:3;width:100%;height:100%;border-radius:inherit;
+  background:transparent;transform:none
+}
+#editPlaylistCover svg {
+  position:absolute;right:7px;bottom:7px;color:#fff;background:#080a13b8;
+  padding:7px;border-radius:50%;width:30px;height:30px;transition:background .18s,transform .18s;
+}
+#editPlaylistCover:is(:hover,:focus-visible) svg {background:#0a0a13ec;transform:scale(1.09)}
+[data-theme=lines] #library.playlistView .sleeve span,
+#library.playlistView .linesWide {display:none}
+[data-theme=lines] #library.playlistView .sleeve img {border-radius:0;box-shadow:none}
+#coverEditor canvas {
+  align-self:center;max-width:100%;width:min(295px,46dvh);height:auto;aspect-ratio:1;
+  border-radius:12px;touch-action:none;cursor:grab;background:var(--control)
+}
+#coverEditor canvas:active {cursor:grabbing}
+#coverEditor label {display:flex;align-items:center;gap:16px;white-space:nowrap}
+#coverEditor label input {flex:1}
+#coverEditor output {min-width:42px;text-align:right;font-variant-numeric:tabular-nums}
+#coverEditor p {font-size:13px;text-align:center}
+#coverEditor .button {padding-inline:8px}
+:is([data-theme=lines],[data-theme=paper]) #coverEditor canvas {border-radius:1px}
+@media(min-width:746px) {
+  html:not([data-theme=night],[data-theme=paper]) #library.playlistView .about {width:36%;flex:none}
+  html:not([data-theme=night]) #library.playlistView .collection {justify-content:flex-start}
+  html:not([data-theme=night]) #library.playlistView .collection .soundField {width:35%}
+  [data-theme=night] #library #playlistGroup>div:first-child {flex-wrap:wrap;justify-content:center}
+  [data-theme=night] #library #playlistGroup #navLists {flex:none;width:100%;justify-content:center}
+  [data-theme=night] #library #playlistRows .playlistRow {
+    flex-direction:column;align-items:center;height:77px;text-align:center;padding:5px 2px;gap:5px;font-size:12px
+  }
+  [data-theme=night] #library #playlistRows .playlistRow>span {width:100%}
+  [data-theme=night] .playlistRow span span {display:none}
+  [data-theme=night] #library.playlistView .about {grid-template-columns:minmax(0,1fr) auto}
+  [data-theme=paper] #library.playlistView .sleeve {width:65px}
+  [data-theme=paper] #library.playlistView .sleeve span {display:none}
+  [data-theme=paper] #library.playlistView .sleeve img {border-radius:2px}
+  [data-theme=paper] #library.playlistView .collection {gap:12px;min-width:0}
+  [data-theme=paper] #library.playlistView .soundField {display:none}
+  [data-theme=paper] #library.playlistView h1 {display:block;font-size:clamp(18px,2.2vw,33px)}
+  [data-theme=paper] #library #playlistGroup {margin:0;padding:6px var(--pad);border-bottom:1px solid var(--line);flex:none}
+  [data-theme=paper] #library #playlistRows {display:flex;overflow-x:auto;margin:0;gap:8px;scrollbar-width:thin}
+  [data-theme=paper] #library #playlistRows button.playlistRow {width:auto;max-width:205px;flex:none;border-radius:2px}
+  [data-theme=paper] #playlistRows .active {background:var(--control)}
+}
+@media(min-width:746px) and (max-width:1100px) {
+  html:not([data-theme=night]) #library.playlistView .collection .soundField {display:none}
+  html:not([data-theme=night]) #library.playlistView .about {flex:1}
+}
+@media(max-width:745px) {
+  #library:not(.playlistView) #playlistGroup {display:none}
+  #library #playlistGroup {margin:10px 0 0}
+  #library #playlistRows {display:flex;overflow:auto;gap:7px;margin-top:0;scrollbar-width:none;overscroll-behavior-x:contain}
+  #library #playlistRows .playlistRow {
+    flex:none;width:auto;max-width:max(103px,min(50% - 4px,210px));height:54px;
+    padding:5px 7px;gap:7px;font-size:13px
+  }
+  #playlistRows .playlistRow img {width:32px;height:32px}
+  #playlistRows .playlistRow strong {
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
+    white-space:normal;overflow-wrap:anywhere;line-height:1.16
+  }
+  #playlistRows .playlistRow span span {margin-top:1px}
+  body.expanded>#message {bottom:calc(min(223px,46dvh) + env(safe-area-inset-bottom));pointer-events:none}
+  #library #playlistRows .active {background:color-mix(in srgb,var(--red) 10%,transparent)}
+  #library.playlistView .about {flex:1}
+  #library.playlistView .collection {gap:19px;padding:18px 0}
+  #library.playlistView .soundField {display:none}
+  #library.playlistView h1 {font-size:clamp(17px,5vw,22px)}
+  #library #playlistGroup .icon {height:40px;width:36px}
+  #editPlaylistCover svg {width:26px;height:26px;padding:6px;right:5px;bottom:5px}
+}
+#library.playlistView main>#playlistGroup,
+#library>#playlistGroup {display:flex;align-items:center;gap:4px}
+:is(#library main,#library)>#playlistGroup>div:first-child {order:2;flex:none;padding:0}
+:is(#library main,#library)>#playlistGroup #navLists {display:none}
+:is(#library main,#library)>#playlistGroup #playlistRows {flex:1}

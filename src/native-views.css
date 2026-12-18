@@ -7,6 +7,8 @@ aside .brand {gap:8px}
 [data-cover="metro"] {filter:hue-rotate(283deg) saturate(1.25)}
 [data-cover="glass"] {filter:hue-rotate(123deg) saturate(.75)}
 #customize {touch-action:manipulation}
+#dock[aria-busy=true] :is(#customize,#prev,#play,#next,.volume) {pointer-events:auto}
+#customize[aria-busy=true] {color:var(--red)}
 #dock .timeline time {flex:none}
 .song .icon.remove {width:30px}
 .song .remove svg {height:15px;width:15px}
