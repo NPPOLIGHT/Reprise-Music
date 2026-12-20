@@ -1,4 +1,4 @@
-"""Play the original demo as MP3 and FLAC. Cache tests use no external media."""
+"""Import the same local audio as MP3 and FLAC. Cache tests use no external media."""
 from hashlib import sha256
 from io import BytesIO
 import json
@@ -26,15 +26,25 @@ Worker.prototype.postMessage=function(data,...args){
 }
 const decode=BaseAudioContext.prototype.decodeAudioData
 BaseAudioContext.prototype.decodeAudioData=function(...args){
-  logs.decodes++
+  // Output-rate conversion consumes short in-memory float WAV windows.
+  // Count only source decodes, independently of the machine's output rate.
+  const h=new DataView(args[0])
+  if(h.byteLength<44||h.getUint32(0)!==0x52494646||h.getUint16(20,true)!==3)logs.decodes++
   return decode.apply(this,args)
 }
 const start=AudioBufferSourceNode.prototype.start
 const ids=new WeakMap()
 let seq=0
+const read=AudioBuffer.prototype.getChannelData
+AudioBuffer.prototype.getChannelData=function(i){
+  if(this.duration===4&&i===0&&!logs.starts.length&&!logs.raw)logs.raw=this
+  return read.call(this,i)
+}
 AudioBufferSourceNode.prototype.start=function(...args){
   if(!ids.has(this.buffer))ids.set(this.buffer,++seq)
-  logs.starts.push({id:ids.get(this.buffer),seconds:this.buffer.duration})
+  const buffer=args[1]>0&&this.buffer.duration<.5&&logs.raw?logs.raw:this.buffer
+  if(!ids.has(buffer))ids.set(buffer,++seq)
+  logs.starts.push({id:ids.get(buffer),seconds:buffer.duration})
   return start.apply(this,args)
 }
 """
@@ -55,7 +65,7 @@ def verify(p,files):
         p.locator('#dock[aria-busy=false]').wait_for()
     def choose(key,playing=True):
         if playing:
-            p.evaluate('probe.starts=[]')
+            p.evaluate('probe.raw=null;probe.starts=[]')
             p.locator('#songs li[data-id="'+key+'"] .songButton').click()
         expect(p.locator('#songs li.current')).to_have_attribute('data-id',key)
         ready()
@@ -73,7 +83,7 @@ def verify(p,files):
     assert first['seconds']>60
     # Standard playback performs no background review. Even when the worker
     # is blocked, the editor and its controls remain available.
-    assert p.evaluate('[probe.jobs,probe.decodes]')==[1,2]
+    assert p.evaluate('[probe.jobs,probe.decodes]')==[0,1]
     p.evaluate('window.stallNext=true')
     p.locator('#customize').click()
     p.wait_for_function('()=>typeof window.releaseReview==="function"')
@@ -83,7 +93,7 @@ def verify(p,files):
     expect(p.locator('#choiceText')).to_have_text('自动匹配')
     p.locator('#cancel').click()
     baseline=p.evaluate('[probe.jobs,probe.decodes]')
-    assert baseline==[2,2],baseline
+    assert baseline==[1,1],baseline
     head=choose(b)
     assert head['seconds']==4
     p.wait_for_timeout(350)
@@ -99,13 +109,13 @@ def verify(p,files):
     }""",b)
     p.locator('#customize').click()
     expect(p.locator('#choiceText')).to_have_text('自动匹配')
-    assert p.evaluate('probe.jobs')==3
+    assert p.evaluate('probe.jobs')==2
     p.locator('#cancel').click()
     choose(a)
     choose(b)
     p.locator('#customize').click()
     expect(p.locator('#choiceText')).to_have_text('自动匹配')
-    assert p.evaluate('probe.jobs')==3
+    assert p.evaluate('probe.jobs')==2
     p.locator('#cancel').click()
     p.locator('#play').click()
 
@@ -118,7 +128,7 @@ def verify(p,files):
     choose(b)
     p.locator('#customize').click()
     expect(p.locator('#choiceText')).to_have_text('自动匹配')
-    assert p.evaluate('[probe.jobs,probe.decodes]')==[0,2]
+    assert p.evaluate('[probe.jobs,probe.decodes]')==[0,1]
     p.locator('#cancel').click()
     p.locator('#play').click()
 
@@ -132,6 +142,8 @@ def verify(p,files):
     """)
     p.reload()
     ready()
+    p.locator('#files').set_input_files(files)
+    choose(a)
     p.locator('#customize').click()
     expect(p.locator('#choiceText')).to_have_text('自动匹配')
     assert p.evaluate('probe.jobs')==1

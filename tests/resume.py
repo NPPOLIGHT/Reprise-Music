@@ -1,5 +1,6 @@
 """Check actual downstream audio after expiry, suspension and track changes."""
 import sys
+from local_fixture import seed
 from pathlib import Path
 import json
 from playwright.sync_api import sync_playwright, expect
@@ -21,7 +22,7 @@ with sync_playwright() as pw:
        }
     """)
     page.goto(player.resolve().as_uri())
-    page.locator('#dock[aria-busy=false]').wait_for()
+    seed(page)
 
     def click(name):
         page.locator("#"+name).click()

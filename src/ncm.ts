@@ -29,13 +29,16 @@ export class InvalidNcm extends Error {
   constructor(){super('这份 NCM 文件不完整或格式暂不支持，请在网易云音乐中检查原文件。')}
 }
 export type NcmInput=AudioSource & {
-  kind:'FLAC'|'MP3'; tags:Details
+  kind:'FLAC'|'MP3'|'M4A'; tags:Details
   artwork:(signal?:AbortSignal)=>Promise<Blob|undefined>
 }
 
 function sniff(bytes:Uint8Array) {
   const magic=utf8.decode(bytes.subarray(0,4))
   if(magic==='fLaC') return 'FLAC'
+  // The brand identifies the container only. Inspect its sound tracks
+  // separately, never trusting an optional NCM tag for the codec.
+  if(utf8.decode(bytes.subarray(4,8))==='ftyp')return 'M4A'
   if(magic.startsWith('ID3') || (bytes[0]===255 && (bytes[1]&0xe6)===0xe2 &&
     (bytes[1]&0x18)!==8 && (bytes[2]&0xf0)!==0xf0 && (bytes[2]&12)!==12))return 'MP3'
   throw new InvalidNcm()

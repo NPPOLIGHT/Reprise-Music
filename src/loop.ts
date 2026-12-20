@@ -3,9 +3,15 @@ import { normalizedCrossCorrelation } from 'pleco-xa/loop'
 // All frame indices use the decoded sample rate. A is inclusive, B exclusive.
 // An absent limit means unlimited returns. A finite 0 is a released loop.
 export type Region = { a: number; b: number; fade: number; limit?:number }
-export type Format = { length: number; sampleRate: number }
+export type Format = { length: number; sampleRate: number; numberOfChannels?: number }
 export type Mode = 'body' | 'whole' | 'once'
-export type Choice = Region & { kind: 'tag' | 'match' | 'manual'; strong: boolean }
+export type Tier='strict'|'natural'|'long'|'wide'
+export type Choice = Region & {
+  kind: 'tag' | 'match' | 'manual'; strong: boolean
+  continuation?:'diverges'|'short'
+  method?:'bar'|'wave'|'phrase'|'rhythm'|'spectrum'|'pickup'|'breath'
+  tier?:Tier; bars?:number; beatsPerBar?:3|4
+}
 
 export function minimum({length, sampleRate}: Format) {
   return Math.min(length, Math.max(1, Math.round(sampleRate * 0.25)))
@@ -17,7 +23,11 @@ export function valid(r: Region, f: Format) {
 }
 
 export function maxFade(r: Pick<Region,'a'|'b'>, f: Format) {
-  return Math.max(0, Math.min(r.a, Math.floor((r.b-r.a)/4), Math.round(f.sampleRate * 0.25)))
+  // Cap each PCM window at 6 MiB for high-rate surround material. Even
+  // 192 kHz stereo or 48 kHz 7.1 can use the full three seconds. Profiles
+  // have no PCM until conversion, when the channel count becomes known.
+  const frames = Math.floor(6 * 1024**2 / Float32Array.BYTES_PER_ELEMENT / (f.numberOfChannels ?? 1))
+  return Math.max(0, Math.min(r.a, Math.floor((r.b-r.a)/4), Math.round(f.sampleRate * 3), frames))
 }
 
 export function region(a: number, b: number, f: Format, ms = 25): Region {
@@ -29,7 +39,7 @@ export function region(a: number, b: number, f: Format, ms = 25): Region {
 
 export function convert(r: Region, from: number, f: Format) {
   if (!Number.isFinite(from) || from <= 0 || ![r.a,r.b,r.fade].every(Number.isSafeInteger) ||
-      r.a < 0 || r.fade < 0 || r.fade > from * 0.25 || r.b <= r.a) return
+      r.a < 0 || r.fade < 0 || r.fade > maxFade(r,{sampleRate:from,length:r.b}) || r.b <= r.a) return
   const scale = f.sampleRate / from
   const b = Math.round(r.b * scale)
   // Permit a single rounding frame at the file boundary when resampling.
@@ -61,10 +71,14 @@ export function totalFrames(offset:number,length:number,loop?:Region) {
   return length-offset+(loop?(loop.limit??Infinity)*(loop.b-loop.a):0)
 }
 
-export function previewWindow(r: Region, f: Format) {
+export type PreviewTime = {before:number; after:number}
+export function previewSeconds(value:number) {
+  return Number.isFinite(value) && value>=.1 && value<=60 ? Math.round(value*10)/10 : 4
+}
+export function previewWindow(r: Region, f: Format, afterSeconds=4, beforeSeconds=4) {
   // Cross the seam once even when a loop is very short.
-  const before = Math.min(r.b,Math.round(f.sampleRate * 4))
-  const after = Math.min(r.b-r.a,Math.round(f.sampleRate * 4))
+  const before = Math.min(r.b,Math.round(f.sampleRate * previewSeconds(beforeSeconds)))
+  const after = Math.min(r.b-r.a,Math.round(f.sampleRate * previewSeconds(afterSeconds)))
   return {start:r.b-before, frames:before+after}
 }
 
@@ -120,6 +134,19 @@ export function seamSamples(tails:Float32Array[],incoming:Float32Array[],heads:F
 // voice must retain its fade. Only a buffer with an active patch needs a
 // private copy for analysis. No original PCM is retained beyond restore.
 const patches=new WeakMap<AudioBuffer,{start:number;channels:Float32Array[]}>()
+// Read just the requested dry frames without copying a playing song.
+export function dryChannel(data:AudioBuffer,ch:number,start:number,length:number,part=new Float32Array(length)) {
+  if(part.length!==length)throw new RangeError("音频读取长度不匹配")
+  data.copyFromChannel(part,ch,start)
+  const patch=patches.get(data)
+  if(patch) {
+    const original=patch.channels[ch]
+    const from=Math.max(start,patch.start),to=Math.min(start+length,patch.start+original.length)
+    if(to>from)part.set(original.subarray(from-patch.start,to-patch.start),from-start)
+  }
+  return part
+}
+
 export function analysisBuffer(data:AudioBuffer) {
   const patch=patches.get(data)
   if(!patch)return data

@@ -2,7 +2,7 @@ import {Lrc} from 'lrc-kit'
 import {openDB} from 'idb'
 import {action,sheet} from './dialogs.ts'
 import {button,byId,input,message,time} from './ui.ts'
-import {lyricsOf,readTextFile,sendHost,windows} from './native.ts'
+import {lyricsOf,readTextFile,sendHost,windows,android} from './native.ts'
 import {profile,saveProfile} from './profiles.ts'
 import type {Entry,Track} from './loader.ts'
 
@@ -38,6 +38,8 @@ export function lyricsView(seek:(seconds:number)=>void) {
   let lines:Line[]=[],shift=0,ms=0,last=-2,serial=0,title='',origin='',key='',matched='',track:Track|undefined
   let timed=false
   const lyric=document.createElement('button')
+  const mobile=android || (!windows && matchMedia('(pointer:coarse)').matches)
+  lyric.hidden=mobile
   lyric.id='currentLine';lyric.title='歌词与时间偏移'
   document.querySelector('.detailInfo')!.append(lyric)
   function showLine(force=false) {
@@ -45,7 +47,8 @@ export function lyricsView(seek:(seconds:number)=>void) {
     if(!force && index===last) return
     last=index
     const line=lines[index]?.text || ''
-    lyric.textContent=line || (lines.length?'查看歌词':'添加歌词')
+    lyric.hidden=mobile && !lines.length
+    lyric.textContent=lyric.hidden?'':line || (lines.length?'查看歌词':'添加歌词')
     if(windows)sendHost('lyric:'+JSON.stringify({title,line,following:timed?(lines[index+1]?.text??''):''}))
     const box=byId('lyricLines')
     if (!box) return
@@ -91,6 +94,7 @@ export function lyricsView(seek:(seconds:number)=>void) {
         origin=lines.length?'内嵌歌词':'未找到歌词'
       }
     } catch {lines=[];origin='歌词格式无法识别'}
+    if (!lines.some(l=>l.text.trim()))lines=[]
     timed=lines.some(l=>l.ms!==-1)
     last=-2
     render();showLine(true)

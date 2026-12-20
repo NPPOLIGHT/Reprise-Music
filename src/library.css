@@ -186,3 +186,103 @@ border:4px solid #18191c;}
 @media(prefers-reduced-motion:reduce) {
   * {transition:none!important;animation:none!important}
 }
+
+/* Chromium sticky positioning keeps the search, navigation and column labels
+   in the same scroll context, including during inertial scrolling. */
+#library {
+  --bar-bg:var(--bg,#fff);
+  --bar-height:86px;--tabs-height:0px;--pin-height:0px;--batch-height:50px
+}
+html[data-theme=prism] #library {--bar-bg:#0b0c0f}
+html[data-theme=night] #library {--bar-bg:#122430}
+#library main {--bar-bottom:calc(var(--bar-height) + var(--tabs-height) + var(--pin-height));scroll-padding-top:var(--bar-bottom)}
+#library main>.toolbar {position:sticky;top:0;z-index:3}
+#library main.hasScroll>.toolbar,
+#library main.hasScroll>.tabs,#library main.hasScroll .th {
+  background:var(--bar-bg);box-shadow:0 1px var(--line)
+}
+#library .toolbar .search {min-width:0}
+#library .toolbar .quick>:not(#moreTools),#library .toolbar #open {display:none!important}
+#library .toolbar .quick {flex:none}
+#library .toolbar #moreTools {min-width:36px;min-height:36px}
+#pinnedHeading {
+  display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  visibility:hidden;color:var(--ink);font-size:15px;font-weight:600
+}
+#library main.withHeading.hasScroll #pinnedHeading {visibility:visible}
+#pinnedHeading::after {
+  content:attr(data-summary);margin-left:12px;color:var(--tone);font-size:12px;
+  font-weight:400;font-variant-numeric:tabular-nums
+}
+#library main>#batch {
+  position:sticky;top:var(--bar-bottom);height:var(--batch-height);z-index:2;
+  flex-wrap:nowrap;margin:0;overflow-x:auto;scrollbar-width:thin;
+  background:var(--bar-bg);border-bottom:1px solid var(--line);min-width:0
+}
+#library #batch .button {flex:none;white-space:nowrap}
+#library .th {position:sticky;top:var(--bar-bottom);z-index:1}
+#library #batch:not([hidden])+.table .th {top:calc(var(--bar-bottom) + var(--batch-height))}
+#library #songs .song {scroll-margin-top:44px}
+#library #batch:not([hidden])+.table .song {scroll-margin-top:calc(44px + var(--batch-height))}
+@media(min-width:746px) {
+  #pinnedHeading {flex:1;min-width:0;text-align:center}
+  html:not([data-theme=paper]) #library aside .brand {
+    position:sticky;top:0;z-index:2;
+    margin-inline:-10px;padding-inline:19px
+  }
+  html:not([data-theme=paper]) #library aside.hasScroll .brand {background:var(--bar-bg)}
+  html:not([data-theme=night],[data-theme=paper]) #library main>.toolbar {
+    margin-inline:calc(-1 * var(--pad));padding-inline:var(--pad)
+  }
+  /* These wide layouts keep the collection beside or above the scrollport. */
+  html[data-theme=night] #library #pinnedHeading,
+  html[data-theme=paper] #library:not(.albumView) #pinnedHeading {display:none}
+  html[data-theme=night] #library .table {grid-area:2/2;min-height:0}
+  html[data-theme=night] #library main>#batch {grid-area:2/2;align-self:start;position:relative;top:auto}
+  html[data-theme=night] #library main>#batch:not([hidden])+.table {
+    align-self:start;margin-top:var(--batch-height);max-height:calc(100% - var(--batch-height))
+  }
+  html[data-theme=night] #library main .table .th,
+  html[data-theme=night] #library main>#batch:not([hidden])+.table .th {
+    top:0;background:var(--bar-bg)
+  }
+  html[data-theme=paper] #library:not(.albumView) main {
+    grid-template-rows:auto minmax(0,1fr);min-height:0;overflow:hidden;scroll-padding-top:0
+  }
+  html[data-theme=paper] #library:not(.albumView) main>.toolbar {position:static}
+  html[data-theme=paper] #library:not(.albumView) .table {
+    grid-area:2/1/3/3;min-height:0;overflow:auto;overscroll-behavior-y:contain
+  }
+  html[data-theme=paper] #library:not(.albumView) main>#batch {grid-area:2/1/3/3;position:relative;top:auto;align-self:start}
+  html[data-theme=paper] #library:not(.albumView) main>#batch:not([hidden])+.table {margin-top:var(--batch-height)}
+}
+@media(max-width:745px) {
+  html #library main>.toolbar .brand {
+    order:-1;display:flex;align-items:center;justify-content:center;flex:none;
+    width:38px;height:40px;margin-left:-5px;padding:0
+  }
+  #library .toolbar .brand :is(b,small) {display:none}
+  #library main>.toolbar .search {max-width:420px}
+  #library.albumView .toolbar #albumBack {padding:0;min-width:32px}
+  #library.albumView .toolbar #albumBack span {display:none}
+  #library main>.toolbar,#library main>.tabs {
+    margin-inline:calc(-1 * var(--pad));padding-inline:var(--pad)
+  }
+  #library main>.tabs {position:sticky;top:var(--bar-height);height:44px;z-index:2}
+  #library main.withHeading.hasScroll {--pin-height:32px}
+  #pinnedHeading {
+    display:none;position:absolute;left:0;right:0;top:calc(100% + var(--tabs-height));
+    height:var(--pin-height);line-height:var(--pin-height);padding:0 var(--pad);
+    font-size:13px;background:var(--bar-bg);box-shadow:0 1px var(--line)
+  }
+  #library main.withHeading.hasScroll #pinnedHeading {display:block}
+  #library main>#batch {scrollbar-width:none}
+  #library #songs .song {scroll-margin-top:0}
+  #library #batch:not([hidden])+.table .song {scroll-margin-top:var(--batch-height)}
+}
+@media(max-width:370px) {
+  #library main>.toolbar {gap:5px}
+}
+@media(max-width:520px) {
+  html[data-frame] #library main>.toolbar .brand {display:flex}
+}

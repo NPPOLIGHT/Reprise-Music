@@ -1,3 +1,5 @@
+import {foreground,onForeground} from './foreground.ts'
+
 // Offline procedural scenery. Rasterize once per theme/size, then animate
 // only the opacity of the highlights. Nothing here runs on the audio thread.
 const surface=document.createElement('canvas')
@@ -65,8 +67,16 @@ html:not([data-theme=prism]) #dustControls {display:none}
 `
 document.head.append(style)
 
+// Orientation and keyboard changes in the precision editor can generate many
+// intermediate viewports. Keep the current backdrop until the player is visible.
+const editor=document.querySelector<HTMLDialogElement>('#custom')
+let lastSize=''
 function sky() {
+  if(!foreground() || editor?.open)return
   const theme=document.documentElement.dataset.theme
+  const size=[theme,innerWidth,innerHeight,devicePixelRatio].join('/')
+  if(size===lastSize)return
+  lastSize=size
   let seed=0x8191af
   function random() {
     seed=(Math.imul(seed,1664525)+1013904223)>>>0
@@ -206,5 +216,7 @@ let scheduled=0
 function update() {clearTimeout(scheduled);scheduled=window.setTimeout(sky,85)}
 new MutationObserver(update).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']})
 window.addEventListener('resize',update)
+editor?.addEventListener('close',update)
+onForeground(visible=>{if(visible)update();else clearTimeout(scheduled)})
 sky()
 export {}

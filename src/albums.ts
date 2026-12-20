@@ -1,6 +1,9 @@
 import type {Entry} from './loader.ts'
 
 export type Album={id:string;title:string;artist:string;year?:number;tracks:Entry[]}
+export type AlbumOverride=Omit<Album,'tracks'> & {seed:string;custom?:boolean}
+export const albumName=(entry:Entry)=>entry.albumOverride?.title??entry.album
+export const representative=(album:Album)=>album.tracks.find(e=>!e.albumOverride)??album.tracks[0]
 const clean=(s?:string)=>s?.trim().normalize('NFC').replace(/\s+/g,' ').toLowerCase()??''
 const trackId=(e:Entry)=>e.key??e.id
 const known=(e:Entry)=>!!e.album?.trim()&&e.album!=='未知专辑'

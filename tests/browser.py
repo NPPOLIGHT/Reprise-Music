@@ -1,4 +1,5 @@
 """Offline Edge regression tests. Requires Python Playwright and Node dependencies."""
+from local_fixture import seed,main_menu
 import argparse
 import io
 from pathlib import Path
@@ -44,6 +45,7 @@ def fixture(marker=True):
 
 
 def pick_theme(p,key,first=False):
+    main_menu(p)
     p.locator("#appearance").click()
     p.locator("#theme").select_option(key)
     p.wait_for_timeout(130)
@@ -70,7 +72,7 @@ def layouts(p):
         mobile=width<=745
         for theme in ["prism","lines","night","paper","classic"]:
             pick_theme(p,theme)
-            sels=["#appearance","#stats","#play","#open","#queue","#expand","#moreTools"]
+            sels=["#play","#queue","#expand","#moreTools"]
             if not mobile: sels+=["#customize","#infinite","#mode","#timer","#next","#prev"]
             bad=p.evaluate(checkjs,sels)
             if bad: issues.append((theme,width,"library",bad))
@@ -82,7 +84,7 @@ def layouts(p):
             if theme=="prism":
                 p.locator("#customize").click()
                 p.wait_for_timeout(270)
-                bad=p.evaluate(checkjs,["#closeEdit","#a","#b","#preview","#original","#blind","#repeatCount","#duplicate"])
+                bad=p.evaluate(checkjs,["#closeEdit","#a","#b","#preview","#blind","#repeatCount","#duplicate"])
                 if bad and height>650: issues.append((theme,width,"edit",bad))
                 dialog=p.locator("#custom")
                 if dialog.evaluate("d=>d.scrollWidth>d.clientWidth+1"):
@@ -105,7 +107,10 @@ def run(player,full):
         p.on("pageerror",lambda error:errors.append(str(error)))
         p.on("request",lambda req:network.append(req.url) if req.url.startswith("http") else None)
         loc=lambda name:p.locator("#"+name)
-        click=lambda name:loc(name).click()
+        def click(name):
+            if name in ('stats','appearance','open'):
+                main_menu(p)
+            loc(name).click()
         value=lambda name:loc(name).input_value()
         text=lambda name:loc(name).inner_text()
         ready=lambda: p.locator('#dock[aria-busy="false"]').wait_for()
@@ -119,9 +124,12 @@ def run(player,full):
         ready()
         assert value('theme')=='prism' and value('mode')=='list'
         expect(loc('infinite')).to_have_attribute('aria-pressed','false')
+        assert p.locator('#songs li').count()==0 and p.locator('[data-view=demo]').count()==0
+        seed(p)
         assert p.locator('#songs li').count()==3 and text('title')=='潮汐之外'
         pick_theme(p,'prism',True)
         click('customize')
+        expect(loc('choiceText')).to_have_text('自动匹配')
         a,b=value("a"),value("b")
         assert text('choiceText')=='自动匹配' and '38.4' in text('hint')
         val('a','3.25'); val('b','9.500')
@@ -130,11 +138,10 @@ def run(player,full):
         assert (value('a'),value('b'))==(a,b)
         click('preview')
         loc('previewState').wait_for(state='visible')
-        p.wait_for_timeout(850)
-        assert p.locator('body').get_attribute('class').find("reacting")>=0
-        click('original')
-        p.wait_for_timeout(250)
-        click('original')
+        # Background motion intentionally sleeps behind a modal.
+        expect(loc('editTime')).not_to_have_text(text('editTime'))
+        expect(p.locator('#original,#previewShort,#previewLong')).to_have_count(0)
+        click('preview')
         assert loc('play').get_attribute('aria-label')=='播放'
         val('a','3.25');val('b','9.500')
         click("save")
@@ -149,11 +156,13 @@ def run(player,full):
         expect(loc('infinite')).to_have_attribute('aria-pressed','true')
         assert value('mode')=='shuffle'
         p.reload();ready()
+        if not p.locator("#songs .current").count():seed(p)
         assert value('dust')=='77'
         assert value('mode')=='shuffle'
         expect(loc('infinite')).to_have_attribute('aria-pressed','false')
         loc('mode').select_option('list')
         click("customize")
+        expect(loc('hint')).not_to_contain_text('后台')
         assert value("a")=='00:03.250' and value("b")=='00:09.500'
         click("reset");click("cancel");click("customize")
         assert value("a")=='00:03.250'
@@ -162,11 +171,12 @@ def run(player,full):
         click("cancel")
         print("Preview, draft, per-track recall, reset and no preview counts passed",flush=True)
         for i,name,period in [(1,'玻璃花房','28.8'),(2,'凌晨快车','30.72')]:
-            p.locator('.songButton').nth(i).click()
+            p.locator('#songs .songButton').filter(has_text=name).click()
             wait_title(name)
             click("play")
             click("customize")
             expect(loc('custom')).to_be_visible()
+            expect(loc('choiceText')).not_to_have_text('自动选点中')
             expect(loc('hint')).to_contain_text(period)
             click("cancel")
         loc("find").fill("玻璃")
@@ -194,7 +204,7 @@ def run(player,full):
         loc("files").set_input_files({"name":"bad.mp3","mimeType":"audio/mpeg","buffer":b"not audio"})
         p.wait_for_timeout(520)
         assert text("title")=="重命名"
-        print("All three demos, file markers, renamed file, malformed import, search and likes passed",flush=True)
+        print("All three local fixtures, file markers, renamed file, malformed import, search and likes passed",flush=True)
         expect(loc('infinite')).to_have_attribute('aria-pressed','false')
         click('infinite')
         expect(loc('infinite')).to_have_attribute('aria-pressed','true')
@@ -220,6 +230,7 @@ def run(player,full):
         click('timer');click('cancelTimer')
         assert loc('timer').get_attribute('title')=='定时关闭'
         p.reload();ready()
+        if not p.locator("#songs .current").count():seed(p)
         assert value('mode')=='list'
         expect(loc('infinite')).to_have_attribute('aria-pressed','false')
         click('stats');p.wait_for_timeout(340)

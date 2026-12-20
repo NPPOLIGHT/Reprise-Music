@@ -12,8 +12,10 @@ export class MotionEnvelope {
     if(!playing && this.amount<.005)this.amount=0
     const t=this.amount
     const blend=t*t*(3-2*t)
-    const rate=playing?1+blend*(.95+3.75*loud+6*hit+1.85*treble):1
-    this.speed=damp(this.speed,rate,dt,rate>this.speed ? .08 : .19)
+    // Leave room above a sustained chorus for drum hits. Cap the fastest
+    // pass at half a turn per second, including 150% motion preferences.
+    const rate=playing?Math.min(18,1+blend*(.85+3.6*loud+12*hit+1.65*treble)):1
+    this.speed=damp(this.speed,rate,dt,rate>this.speed ? .039 : .14)
     if(!playing && (Math.abs(this.speed-1)<.012 || !this.amount))this.speed=1
     this.rotation=(this.rotation+dt*blend*360/28)%360
     return blend

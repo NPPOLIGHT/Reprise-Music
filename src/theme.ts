@@ -1,3 +1,4 @@
+import {android,onHost} from './native.ts'
 import {daylight} from './daily.ts'
 import {byId,input,select,fillRange} from './ui.ts'
 import { createElement, Palette, X } from 'lucide'
@@ -72,6 +73,7 @@ panel.insertAdjacentHTML('beforeend',`
   <label>背景强度 <output id="backValue"></output><input id="background" type="range" class="range" value="100" min="0" max="100"></label>
   <label>律动幅度 <output id="motionValue"></output><input id="motion" type="range" class="range" value="100" min="0" max="150"></label>
   <label class="check"><input id="saver" type="checkbox">低功耗 · 停止动态频谱与星光</label>
+  <small id="thermalNote" hidden>系统省电或温控限制已开启，暂时降低动效和导入速度。限制解除后会恢复原设置。</small>
   <label class="check"><input id="autoTheme" type="checkbox">按本地时间切换外观</label>
   <section id="schedule" hidden>
     <label class="formLine">白天<input id="dayStart" type="time"><select id="dayTheme" aria-label="白天主题"></select></label>
@@ -104,7 +106,7 @@ function changes(){
   width.setAttribute('aria-valuetext',width.value+' 像素')
   width.style.setProperty('--level',((+width.value-1)*25)+'%')
   root.dataset.motion=input('motion').value
-  root.dataset.power=input('saver').checked?'low':'normal'
+  root.dataset.power=input('saver').checked || root.dataset.thermal==='limit'?'low':'normal'
   fillRange(input('motion'));fillRange(input('background'))
   schedule()
 }
@@ -125,6 +127,13 @@ function fromStore(){
   changes()
 }
 fromStore()
+if(android)onHost(command=>{
+  if(command!=='thermal:limit' && command!=='thermal:normal')return
+  const limited=command==='thermal:limit'
+  document.documentElement.dataset.thermal=limited?'limit':'normal'
+  byId('thermalNote').hidden=!limited
+  changes()
+})
 setInterval(()=>{if(input('autoTheme').checked)schedule()},30000)
 window.addEventListener('reprise-settings',fromStore)
 document.addEventListener('visibilitychange',schedule)

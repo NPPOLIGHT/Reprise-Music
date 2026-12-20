@@ -3,6 +3,7 @@ from playwright.sync_api import sync_playwright
 from pathlib import Path
 import json
 import sys
+from local_fixture import seed
 
 ROOT=Path(__file__).resolve().parents[1]
 PLAYER=ROOT/(sys.argv[1] if len(sys.argv)>1 else ("dist/"+json.loads((ROOT/"package.json").read_text("utf-8"))["version"]+"/Reprise.html"))
@@ -13,7 +14,7 @@ with sync_playwright() as pw:
  errors=[]
  p.on('pageerror',lambda e:errors.append(str(e)))
  p.goto(PLAYER.resolve().as_uri())
- p.locator('#dock[aria-busy=false]').wait_for()
+ seed(p)
  js="""async (theme)=>{
   let results=[],issues=[]
   const tap=id=>document.getElementById(id).click()
@@ -22,7 +23,7 @@ with sync_playwright() as pw:
   document.documentElement.dataset.theme=theme
   const check=async label=>{
    await wait()
-   const d=[...document.querySelectorAll('dialog[open]')].at(-1);if(!d)throw Error('missing '+label)
+   const d=label==='mainMenu'?document.querySelector('#leftRail'):label==='moreTools'?document.querySelector('#contextRail'):[...document.querySelectorAll('dialog[open]')].at(-1);if(!d)throw Error('missing '+label)
    // Check resting positions after the sheet has slid into view.
    for(const a of d.getAnimations()) if(a.effect.getTiming().iterations!==Infinity)a.finish()
    await new Promise(y=>requestAnimationFrame(y))
@@ -37,9 +38,13 @@ with sync_playwright() as pw:
     issues.push([theme,label,[Math.round(box.left),Math.round(box.right),Math.round(box.top),Math.round(box.bottom),d.scrollWidth,d.clientWidth],bad.slice(0,5)])
    results.push(label)
   }
+  const menu=()=>{if(!document.querySelector('#leftRail').offsetWidth)tap('toggleLeft')}
+  menu();await check('mainMenu');close();await wait()
   for (let id of ['moreTools','appearance','stats','timer','managePlaylists','queue','customize']) {
-   tap(id)
+   if(id==='stats'||id==='appearance')menu()
+   if(id!=='moreTools'||!document.querySelector('#contextRail').offsetWidth)tap(id)
    await check(id)
+   if(id==='moreTools'&&!document.getElementById('railShade').hidden)tap('railShade')
    if(id==='stats'){
     document.querySelector('#calendar').open=true
     const s=document.getElementById('period');s.value='range';s.dispatchEvent(new Event('change'))
@@ -52,9 +57,12 @@ with sync_playwright() as pw:
    close();await wait()
   }
   for(let id of ['showEffects','showLyrics','transferLibrary','myPlaylists']){
-   tap('moreTools');tap(id)
+   if(id==='showLyrics'){tap('expand');await wait();tap('moreNow')}
+   else menu()
+   tap(id)
    await check(id)
    close();await wait()
+   if(id==='showLyrics')tap('collapse')
   }
   return [results.length,issues]
  }"""
@@ -62,7 +70,7 @@ with sync_playwright() as pw:
   p.set_viewport_size({'width':size[0],'height':size[1]})
   for theme in ['prism','classic','night','lines','paper']:
    count,issues=p.evaluate(js,theme)
-   assert count==13 and not issues,issues
-  print(size,'5 themes and 13 panels passed',flush=True)
+   assert count==14 and not issues,issues
+  print(size,'5 themes and 14 panels passed',flush=True)
  assert not errors,errors
  b.close()

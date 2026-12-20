@@ -5,7 +5,8 @@ import {region,positionAt,turnsAt,totalFrames} from '../src/loop.ts'
 import {active,validateProfile,mergeProfiles,profile} from '../src/profiles.ts'
 import {daylight} from '../src/daily.ts'
 import {parseLines,lineIndex} from '../src/lyrics.ts'
-import {gainFor} from '../src/effects.ts'
+import {masterVolume,profiles,builtIn} from '../src/output-profiles.ts'
+import {detailedCurve} from '../src/equalizer.ts'
 import {splitPlayback} from '../src/listening.ts'
 import {rollUp,statsCsv} from '../src/stat-view.ts'
 import {segmentAt} from '../src/stream.ts'
@@ -145,13 +146,60 @@ test('multiple LRC timestamps, metadata and per-song offset, and returning to A'
   assert.equal(lineIndex(rows,1100),0)
   assert.equal(parseLines('第一句\n第二句').length,2)
 })
-test('ReplayGain album fallback and peak headroom',()=>{
-  const info={gain:{track:6,album:-3,peak:.8,albumPeak:.99}}
-  assert.equal(gainFor(info,'off',[0]),1)
-  assert.equal(gainFor(info,'track',[0]),1.25)
-  assert.equal(gainFor(info,'album',[0]),10**(-3/20))
-  assert.equal(gainFor({gain:{track:-4}},'album',[0]),10**(-4/20))
-  assert.ok(gainFor(info,'track',[12])<.32)
+test('the old direct slider migrates once, including mute, without reviving a boosted output',()=>{
+  const cache=new Map()
+  globalThis.localStorage={getItem:k=>cache.get(k)??null,setItem:(k,v)=>cache.set(k,v)}
+  try {
+    assert.equal(masterVolume(),75)
+    cache.set('reprise.volume','178')
+    assert.equal(masterVolume(),100)
+    for(const value of ['0','43','100']) {
+      cache.clear()
+      cache.set('reprise.volume','178')
+      cache.set('reprise.direct.volume.v1',value)
+      assert.equal(masterVolume(),Number(value))
+      assert.equal(cache.get('reprise.volume'),value)
+      cache.set('reprise.volume','67')
+      assert.equal(masterVolume(),67)
+      assert.equal(cache.get('reprise.direct.volume.v1'),value)
+    }
+    cache.clear()
+    cache.set('reprise.direct.volume.v1','broken')
+    cache.set('reprise.volume','-1')
+    assert.equal(masterVolume(),0)
+  } finally {delete globalThis.localStorage}
+})
+test('manual EQ is independent per output and old enhancement switches never select the renderer',()=>{
+  const headphones='蓝牙 · 设备 A',speaker='蓝牙 · 设备 B'
+  const cache=new Map([
+    ['reprise.eq',JSON.stringify([1,2,3,4,5])],
+    ['reprise.device.'+headphones,JSON.stringify({eq:[2,0,1,-1,3],rg:'album',volume:170})],
+    ['reprise.vivid.output.v1.'+speaker,'3'],
+    ['reprise.enhance.v1.'+speaker,'1'],
+    ['reprise.headphone.v1.'+speaker,'1']
+  ])
+  globalThis.localStorage={getItem:k=>cache.get(k)??null,setItem:(k,v)=>cache.set(k,v)}
+  try {
+    const prefs=profiles()
+    prefs.remember(headphones,headphones,'headphones')
+    prefs.remember(speaker,speaker,'external')
+    assert.equal(prefs.headphones(headphones),true)
+    assert.equal(prefs.headphones(speaker),false)
+    assert.equal(prefs.headphones(builtIn),false)
+    const curve=detailedCurve(prefs.get(headphones).eq)
+    assert.deepEqual(curve,[0,2,0,0,0,1,0,-1,0,3])
+    curve[4]=-2.5
+    prefs.get(headphones).eq=curve
+    prefs.save(headphones)
+    prefs.get('').eq=Array(10).fill(0)
+    prefs.save('')
+    prefs.reload()
+    assert.deepEqual(prefs.get(headphones).eq,curve)
+    assert.deepEqual(prefs.get(speaker).eq,[1,2,3,4,5])
+    assert.deepEqual(prefs.get('').eq,Array(10).fill(0))
+    assert.deepEqual(JSON.parse(cache.get('reprise.device.'+headphones)),{eq:curve,rg:'album',volume:170})
+    assert.equal(masterVolume(),75)
+  } finally {delete globalThis.localStorage}
 })
 test('day/night switching with a cross-midnight window and CSV escaping',()=>{
   assert.equal(daylight('08:00','18:00',new Date(2026,3,1,7)),false)

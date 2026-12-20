@@ -7,6 +7,8 @@ from pathlib import Path
 import subprocess
 import sys
 import soundfile
+from local_fixture import main_menu
+from PIL import Image
 from playwright.sync_api import sync_playwright, expect
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -14,7 +16,10 @@ VERSION=json.loads((ROOT/'package.json').read_text('utf-8'))['version']
 NAMES=['潮汐之外','玻璃花房','凌晨快车']
 
 def fixtures(page):
-    covers=page.locator('#songs .albumLink img').evaluate_all("images=>images.map(i=>i.src.split(',').pop())")
+    # Build the artwork independently of the empty production library.
+    jacket=BytesIO()
+    Image.new('RGB',(512,512),(55,87,110)).save(jacket,format='JPEG')
+    cover=base64.b64encode(jacket.getvalue()).decode('ascii')
     songs=[]
     src="""import {demoWrapper} from './tests/album-fixtures.mjs'
 import {readFileSync} from 'node:fs'
@@ -29,10 +34,10 @@ process.stdout.write(demoWrapper(index,Buffer.from(art,'base64'),opts))
             buff=BytesIO()
             soundfile.write(buff,y,rate,format='FLAC')
             flac=base64.b64encode(buff.getvalue()).decode('ascii')
-        data=json.dumps(dict(index=i,art=covers[0] if i!=2 else '',flac=flac)).encode()
+        data=json.dumps(dict(index=i,art=cover if i!=2 else '',flac=flac)).encode()
         content=subprocess.run(['node','--input-type=module','-e',src],cwd=ROOT,input=data,stdout=subprocess.PIPE,check=True).stdout
         songs.append({'name':str(i+1)+' '+title+'.ncm','mimeType':'application/octet-stream','buffer':content})
-    songs.append(dict(name='3 凌晨快车.jpg',mimeType='image/jpeg',buffer=base64.b64decode(covers[0])))
+    songs.append(dict(name='3 凌晨快车.jpg',mimeType='image/jpeg',buffer=jacket.getvalue()))
     return songs
 
 def ready(page):
@@ -55,6 +60,7 @@ def visit(p,files,mobile):
     p.wait_for_function("()=>[...document.querySelectorAll('#songs .albumLink img')].every(img=>img.naturalWidth>0)")
     p.wait_for_function("()=>document.querySelector('#collectionCover').naturalWidth===512")
     for theme in ['classic','night','lines','paper','prism']:
+        main_menu(p)
         click(sel('appearance'))
         sel('theme').select_option(theme)
         p.evaluate('repriseBack()')
@@ -91,8 +97,8 @@ def visit(p,files,mobile):
         click(sel('customize'))
         expect(sel('custom')).to_be_visible()
         expect(sel('a')).not_to_have_value('00:00.000')
-        click(sel('preview'))
-        expect(sel('previewState')).to_contain_text('试听')
+        expect(sel('previewState')).to_be_visible()
+        expect(sel('previewState')).to_contain_text('循环试听中')
         click(sel('cancel'))
         expect(sel('songs').locator('.current')).to_have_attribute('data-id',keys[i])
         p.wait_for_function("()=>JSON.parse(localStorage.getItem('reprise.session')).song===document.querySelector('li.current').dataset.id")

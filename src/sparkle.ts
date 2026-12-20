@@ -52,7 +52,8 @@ export class Glints {
     lane.style.inset=(17+inset)+'px'
     lane.append(star)
     mask.append(lane)
-    host.append(mask)
+    // Keep the trailing text node intact for live selection counts.
+    host.prepend(mask)
     this.live.add(mask)
     const shine=star.animate(frames,{duration:(large?1160:860)+Math.random()*350,easing:'ease-in-out'})
     shine.onfinish=()=>{mask.remove();this.live.delete(mask)}
@@ -72,7 +73,7 @@ export class Glints {
     if (loud<.055 || now<this.next || this.live.size>=5) return
     const dialog=document.querySelector('dialog[open]')
     const expanded=document.body.classList.contains('expanded')
-    const items=rim.visible().filter(el=>el.tagName!=='INPUT' && !el.matches(':disabled') &&
+    const items=rim.visible().filter(el=>!el.matches('.railSlot,:disabled') &&
       (!dialog || dialog.contains(el)) && !el.querySelector('.glint'))
     if (!items.length) return
     const target=items[(this.cursor*7+Math.floor(Math.random()*3))%items.length]

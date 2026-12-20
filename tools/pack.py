@@ -1,8 +1,9 @@
-"""Package the offline player, license notices and the example song."""
+"""Package the offline player, and license notices."""
 from pathlib import Path
 from base64 import b64encode
 import html
 import json
+import os
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -14,6 +15,8 @@ def read(p):
 
 def notices():
     yield 'Reprise · 余韵\n'+read('LICENSE')+'\n'
+    if os.environ.get('REPRISE_AV3A_WASM'):
+        yield read('codec/av3a/THIRD_PARTY.txt')+'\n'
     for path, package in json.loads(read("package-lock.json"))["packages"].items():
         if not path or package.get("dev"):
             continue
@@ -29,12 +32,17 @@ def notices():
 
 def pack(dest):
     code = json.load(sys.stdin)
-    audio = {name: b64encode((ROOT/"assets"/(name+".mp3")).read_bytes()).decode("ascii")
-             for name in ("tide", "glass", "metro")}
-    script = ("const ANALYSIS_WORKER="+json.dumps(code["worker"])+";\n" +
-              "const DEMO_BASE64="+json.dumps(audio)+";\n"+code["app"])
+    # Explicit local build only. Public builds never pick up cached models.
+    path = os.environ.get('REPRISE_AV3A_WASM')
+    decoder = Path(path).read_bytes() if path else b''
+    if path and (not decoder.startswith(b'\0asm') or len(decoder)>4*1024*1024):
+        raise ValueError("Invalid AV3A decoder module")
+    script = ("const VIVID_WASM="+json.dumps(b64encode(decoder).decode('ascii'))+";\n" +
+              "const VIVID_WORKER="+json.dumps(read('codec/av3a/worker.js') if decoder else '')+";\n" +
+              "const ANALYSIS_WORKER="+json.dumps(code["worker"])+";\n" +
+              "const REPRISE_VERSION="+json.dumps(json.loads(read("package.json"))["version"])+";\n"+code["app"])
     page = read("src/player.html").replace("/*STYLE*/", "\n".join(
-        read("src/"+name+".css") for name in ("style","library","native-views","themes","lines","prism","tools","panels","extension","extras","window-frame","controls","choices","transitions","albums","playlist-nav","infinite")))
+        read("src/"+name+".css") for name in ("style","library","native-views","themes","lines","prism","tools","panels","extension","extras","window-frame","controls","choices","transitions","albums","playlist-nav","infinite","audition","sweep","precision","menu","sidebars","bottom-sheets")))
     page = page.replace("/*APP*/", script.replace("</script", "<\\/script"))
     licenses = html.escape("\n".join(notices()))
     page = page.replace("</body>", '<template id="notices">'+licenses+'</template>\n</body>')

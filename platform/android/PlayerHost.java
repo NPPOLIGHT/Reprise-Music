@@ -32,8 +32,8 @@ import java.util.concurrent.Executors;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-// No network or storage permission. The system picker grants read access
-// to the specific documents chosen by the listener.
+// Shared audio access is requested from the foreground scan. The document
+// picker remains available without it. The packaged page has no network access.
 final class PlayerHost extends android.content.ContextWrapper {
     private static final int PICK = 41;
     private static final int SURFACE = 0xff030305;
@@ -45,12 +45,14 @@ final class PlayerHost extends android.content.ContextWrapper {
     private static final String ORIGIN = "https://appassets.androidplatform.net";
     private final ExecutorService reader = Executors.newSingleThreadExecutor();
     private final MusicFiles files;
+    private final DirectAudio direct = new DirectAudio(this::command);
     final Controls controls;
     private final Routes routes;
     CarBrowser browser;
-    private boolean prepared;
+    private boolean prepared,foreground,offered,connected,hot;
+    private final Runnable stopThermal;
     private String deferred;
-    private boolean textPicker;
+    private boolean textPicker,refreshFolder;
     private String saving;
     private static final int FOLDER=42,SAVE=43;
 
@@ -59,7 +61,7 @@ final class PlayerHost extends android.content.ContextWrapper {
         PlaybackWidget.show(this,state.optString("title","余韵"),state.optString("artist","本地音乐"),state.optBoolean("playing"));
     }
     void request(String action) {
-        if(service!=null) { command(action);return; }
+        if(hasPlaybackService()) { command(action);return; }
         try {
             startForegroundService(new Intent(this,PlaybackService.class).setAction(action));
         }catch(RuntimeException error){command("serviceDenied");}
@@ -94,7 +96,8 @@ final class PlayerHost extends android.content.ContextWrapper {
         if(request==FOLDER) {
             try {
                 getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                command("folderReady");
+                if(prepared)command("folderReady");
+                else refreshFolder=true;
             }catch(SecurityException denied){command("notice:未能保留文件夹读取权限。");}
         } else if(text!=null) {
             reader.execute(()->{
@@ -109,7 +112,27 @@ final class PlayerHost extends android.content.ContextWrapper {
         return true;
     }
 
+    // Remember the caller's policy across Activity recreation while the WebView
+    // and its loop draft live in the playback service.
+    private Integer restoreOrientation;
+    private void precision(boolean active) {
+        if (active) {
+            if (activity == null || restoreOrientation != null) return;
+            restoreOrientation = activity.getRequestedOrientation();
+            activity.precisionOrientation(true, restoreOrientation);
+        } else if (restoreOrientation != null) {
+            if (activity != null) activity.precisionOrientation(false, restoreOrientation);
+            restoreOrientation = null;
+        }
+    }
+
     private boolean handle(String text) {
+        if (text.startsWith("pcm:stop:") || text.startsWith("pcm:open:")) pendingOutput=null;
+        if (direct.receive(text)) return true;
+        if ("play:prepare".equals(text)) { preparing(true); return true; }
+        if ("play:ready".equals(text)) { preparing(false); return true; }
+        if ("window:precision:on".equals(text)) { precision(true); return true; }
+        if ("window:precision:off".equals(text)) { precision(false); return true; }
         if (text.startsWith("window:palette:")) {
             String next=text.substring("window:palette:".length());
             if(next.length()<32 && next.matches("(prism|classic|night|lines|paper):(library|detail)")){
@@ -126,11 +149,23 @@ final class PlayerHost extends android.content.ContextWrapper {
             } catch(Exception ignored) {}
             return true;
         }
+        if (text.startsWith("art:")){controls.artwork.receive(text);return true;}
+        if ("scanMusic".equals(text)){files.shared.scan(foreground?activity:null);return true;}
+        if ("cancelScanMusic".equals(text)){files.shared.cancel();return true;}
+        if (text.startsWith("importMusic:")){files.shared.select(text.substring(12));return true;}
         if (text.startsWith("forget:")){files.forget(text.substring(7));return true;}
         if ("output".equals(text)){routes.choose(activity);return true;}
+        if ("refreshRoute".equals(text)){routes.refresh();return true;}
         if ("ready".equals(text)) {
             prepared=true;
+            command("pcm:available");
+            command(foreground?"motion:resume":"motion:pause");
+            if(hot)command("thermal:limit");
             routes.reconnect();
+            if(refreshFolder) {
+                refreshFolder=false;
+                command("folderReady");
+            } else offerMusic();
             if(deferred!=null){
                 String action=deferred;
                 deferred=null;
@@ -176,6 +211,36 @@ final class PlayerHost extends android.content.ContextWrapper {
     private WebMessagePort channel;
     private boolean starting;
     PlaybackService service;
+    boolean preparing;
+    private final Runnable prepareExpired=()->{
+        if(!preparing)return;
+        preparing=false;
+        if(service!=null) service.preparationFinished();
+    };
+    private boolean hasPlaybackService() { return service!=null && service.active(); }
+    private void ensurePlaybackService() {
+        if(hasPlaybackService() || starting)return;
+        starting=true;
+        try {
+            startForegroundService(new Intent(PlayerHost.this,PlaybackService.class));
+        } catch (RuntimeException rejected) {
+            starting=false;
+            preparing=false;
+            handler.removeCallbacks(prepareExpired);
+            command("serviceDenied");
+        }
+    }
+    private void preparing(boolean active) {
+        handler.removeCallbacks(prepareExpired);
+        preparing=active;
+        if(active) {
+            // A tap may be followed immediately by Home or screen off.
+            // Do not wait for decoding or artwork to claim the service.
+            handler.postDelayed(prepareExpired,65000);
+            if(hasPlaybackService()) service.preparing();
+            else ensurePlaybackService();
+        } else if(service!=null) service.preparationFinished();
+    }
     JSONObject state = new JSONObject();
 
     static PlayerHost shared(Context app) {
@@ -190,12 +255,46 @@ final class PlayerHost extends android.content.ContextWrapper {
         if (web.getParent()!=null) ((FrameLayout)web.getParent()).removeView(web);
         root.addView(web);
         owner.palette(palette);
+        if (restoreOrientation != null) owner.precisionOrientation(true, restoreOrientation);
+    }
+
+    void resumed(PlayerActivity owner) {
+        if(owner!=activity)return;
+        foreground=true;
+        command("motion:resume");
+        routes.refresh();
+        files.shared.resume();
+        offerMusic();
+    }
+
+    // The system output picker can take focus without pausing the activity.
+    // Switching an already connected device may not trigger a plug event.
+    void focused(PlayerActivity owner) {
+        if(owner==activity)routes.schedule();
+    }
+
+    void paused(PlayerActivity owner) {
+        if(owner==activity && foreground) {
+            foreground=false;
+            command("motion:pause");
+        }
+    }
+
+    // Both orders are possible: WebView ready before resume, or vice versa.
+    // A background media session must never open a permission dialog.
+    private void offerMusic() {
+        if(!foreground || !prepared || offered || pending!=null ||
+                deferred!=null || state.optBoolean("playing") || !files.shared.shouldOffer(activity))return;
+        offered=true;
+        command("offerMusic");
     }
 
     void detach(PlayerActivity owner) {
         if (owner != activity) return;
         if (web.getParent()!=null) ((FrameLayout)web.getParent()).removeView(web);
         context.setBaseContext(getBaseContext());
+        paused(owner);
+        files.shared.detached();
         activity=null;
         if (pending!=null) pending.onReceiveValue(null);
         pending=null;
@@ -206,8 +305,13 @@ final class PlayerHost extends android.content.ContextWrapper {
         if (activity!=null || service!=null || browser!=null || starting || web==null) return;
         if (channel!=null) channel.close();
         channel=null;
+        handler.removeCallbacks(prepareExpired);
+        direct.close();
         routes.release();
+        stopThermal.run();
+        controls.artwork.close();
         controls.session.release();
+        files.shared.close();
         reader.shutdownNow();
         web.destroy();
         web=null;
@@ -219,7 +323,22 @@ final class PlayerHost extends android.content.ContextWrapper {
         service=owner;
     }
 
+    // Opening AudioTrack is asynchronous. Wait for the system focus
+    // decision before granting the page credit for its first PCM packet.
+    private String pendingOutput;
+    void grantOutput() {
+        if(pendingOutput==null || !hasPlaybackService() || !service.canOutput())return;
+        if(channel!=null && prepared)channel.postMessage(new WebMessage(pendingOutput));
+        pendingOutput=null;
+    }
     void command(String action) {
+        if(action.startsWith("pcm:ready:")) {
+            pendingOutput=action;
+            grantOutput();
+            return;
+        }
+        if(action.startsWith("pcm:error:") || "pause".equals(action) || "stop".equals(action)
+            || "focusDenied".equals(action) || "serviceDenied".equals(action))pendingOutput=null;
         if (channel!=null && prepared) channel.postMessage(new WebMessage(action));
         else if ("play".equals(action)||"pause".equals(action)||"next".equals(action)||"previous".equals(action)
              ||"stop".equals(action)||action.startsWith("car:")) deferred=action;
@@ -228,6 +347,7 @@ final class PlayerHost extends android.content.ContextWrapper {
     // Only the single trusted, packaged main document gets a port. There
     // is no global JavaScript interface and the page has no network access.
     private void connect() {
+        files.shared.cancel();
         prepared=false;
         if (channel!=null) channel.close();
         WebMessagePort[] ports=web.createWebMessageChannel();
@@ -247,6 +367,7 @@ final class PlayerHost extends android.content.ContextWrapper {
                     return;
                 }
                 if ("quit".equals(text)) {
+                    direct.reset();
                     if (service!=null) service.endSession();
                     if (activity!=null) activity.finishAndRemoveTask();
                     return;
@@ -255,24 +376,18 @@ final class PlayerHost extends android.content.ContextWrapper {
                     if (service!=null) service.endSession();
                     return;
                 }
+                boolean wasPlaying=state.optBoolean("playing");
                 try { state=new JSONObject(text); }
                 catch (Exception invalid) { return; }
-                if (service!=null) service.sync();
-                else if (state.optBoolean("playing") && !starting) {
-                    starting=true;
-                    try {
-                        startForegroundService(new Intent(PlayerHost.this,PlaybackService.class));
-                    } catch (RuntimeException rejected) {
-                        starting=false;
-                        command("serviceDenied");
-                    }
-                }
+                if(!wasPlaying && state.optBoolean("playing"))routes.refresh();
+                controls.artwork.select(state.optString("mediaId",""));
+                if (hasPlaybackService()) service.sync();
+                else if (state.optBoolean("playing")) ensurePlaybackService();
             }
         });
         web.postWebMessage(new WebMessage("reprise-audio",new WebMessagePort[]{ports[1]}),Uri.parse(ORIGIN));
     }
 
-    void updateRoute(){routes.refresh();}
     void back() {
         if (web==null) return;
         web.evaluateJavascript("window.repriseBack?.()",result -> {
@@ -282,8 +397,13 @@ final class PlayerHost extends android.content.ContextWrapper {
 
     private PlayerHost(Context app) {
         super(app);
-        files=new MusicFiles(getContentResolver());
+        files=new MusicFiles(app,this::command);
         controls=new Controls(this,handler);
+        stopThermal=ThermalMonitor.watch(app,limited->{
+            if(hot==limited)return;
+            hot=limited;
+            command(hot?"thermal:limit":"thermal:normal");
+        });
         routes=new Routes(this,handler);
         context = new MutableContextWrapper(app);
         web = new WebView(context);
@@ -296,8 +416,20 @@ final class PlayerHost extends android.content.ContextWrapper {
         settings.setJavaScriptCanOpenWindowsAutomatically(false);
         settings.setMediaPlaybackRequiresUserGesture(false);
         web.setWebViewClient(new WebViewClient() {
+            @Override public void onPageStarted(WebView view,String url,android.graphics.Bitmap icon) {
+                if(PAGE.equals(url)) {
+                    direct.reset();
+                    pendingOutput=null;
+                    precision(false);
+                    connected=false;
+                    prepared=false;
+                }
+            }
             @Override public void onPageFinished(WebView view, String url) {
-                if (PAGE.equals(url)) connect();
+                if(PAGE.equals(url) && !connected) {
+                    connected=true;
+                    connect();
+                }
             }
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
                 Uri url = req.getUrl();
@@ -350,6 +482,8 @@ final class PlayerHost extends android.content.ContextWrapper {
         });
         web.loadUrl(PAGE);
     }
+
+    void onPermission(int request) { files.shared.onPermission(request); }
 
     void onResult(int request, int status, Intent result) {
         if (documentResult(request,status,result)) return;

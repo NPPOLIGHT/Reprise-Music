@@ -17,7 +17,9 @@ namespace Reprise
         private readonly Dictionary<string,string> tracks = new Dictionary<string,string>();
         private readonly HashSet<string> singles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> folders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        internal const string Extensions = "*.mp3;*.wav;*.flac;*.ogg;*.oga;*.opus;*.m4a;*.aac;*.ncm";
+        private const string FolderExtensions = "*.mp3;*.wav;*.flac;*.ogg;*.oga;*.opus;*.m4a;*.aac;*.ncm";
+        // MP4 may be a movie. Only inspect explicitly selected files.
+        internal const string Extensions = FolderExtensions+";*.mp4";
         internal Library(string root)
         {
             home = root;
@@ -45,9 +47,9 @@ namespace Reprise
             return !String.IsNullOrWhiteSpace(path) && path.Length>=3 && Char.IsLetter(path[0])
                 && path[1]==':' && path[2]=='\\' && path.IndexOf(':',2)<0;
         }
-        private static bool Audio(string path)
+        private static bool Audio(string path,bool selected=false)
         {
-            return Extensions.Split(';').Contains("*"+Path.GetExtension(path).ToLowerInvariant());
+            return (selected?Extensions:FolderExtensions).Split(';').Contains("*"+Path.GetExtension(path).ToLowerInvariant());
         }
         private static string Hex(byte[] bytes)
         {
@@ -111,7 +113,7 @@ namespace Reprise
             lock(sync) {
                 if(selected!=null) {
                     foreach(var path in selected)
-                        if(Local(path)&&Audio(path)&&File.Exists(path)) singles.Add(Path.GetFullPath(path));
+                        if(Local(path)&&Audio(path,true)&&File.Exists(path)) singles.Add(Path.GetFullPath(path));
                     WriteGrants("music.list",singles);
                 }
                 loose=selected??singles.ToArray();
@@ -121,7 +123,7 @@ namespace Reprise
             var found=new Dictionary<string,string>();
             Action<string,string> visit=(path,root)=>{
                 try {
-                    if(!Local(path)||!Audio(path)||!File.Exists(path)||Linked(path))return;
+                    if(!Local(path)||!Audio(path,root==null)||!File.Exists(path)||Linked(path))return;
                     var item=new FileInfo(path);
                     var id=Id(item.FullName);
                     if(found.ContainsKey(id))return;

@@ -13,7 +13,6 @@
   #detail .record,.sleeve img,.vinyl {transition:filter .22s ease,transform .13s ease-out}
   #detail .backdrop,#starlight {transition:opacity .32s ease-out}
   [data-theme=prism] .sleeve::after,[data-theme=prism] .vinyl::after {transition:opacity .43s ease-out}
-  html:is([data-theme=classic],[data-theme=prism],[data-theme=lines]) #discArt {rotate:var(--turn,0deg)}
   html[data-theme=lines] .motionReady #detail .linesDisc {opacity:calc(1 - var(--response,0))}
   html[data-theme=lines] .motionReady .soundRing {opacity:var(--response,0)}
   .reacting .record {filter:drop-shadow(0 0 calc(var(--kick)*28px + 3px) #ffdebe50)}
@@ -30,7 +29,6 @@
 @media(min-width:746px) and (max-width:1080px){
   html:is([data-theme=lines],[data-theme=prism]) .motionReady .soundField {width:30%}
 }
-html[data-motion="0"] #discArt,html[data-power=low] #discArt {rotate:none}
 @media (prefers-reduced-motion:reduce) {
   .transportGlyph svg {transition:none}
   .reactive {display:none!important}
@@ -50,3 +48,12 @@ html[data-motion="0"] #discArt,html[data-power=low] #discArt {rotate:none}
     width:47%;height:auto;transform:translateY(-50%)
   }
 }
+
+/* Leave horizontal navigation and zoom to the system. The timeline is outside both surfaces. */
+#detail,#expand {touch-action:pan-x pinch-zoom}
+body.swipingPlayer.expanded #library {visibility:visible;isolation:isolate}
+#detailScene {
+  position:fixed;inset:0;width:100%;height:100dvh;z-index:3;pointer-events:none;
+  background-color:var(--bg);box-shadow:0 -8px 32px #0002
+}
+body.swipingPlayer.settling :is(#detail,#dock) {pointer-events:none}

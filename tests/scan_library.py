@@ -48,8 +48,8 @@ with sync_playwright() as pw:
   p.evaluate("n=>grantRound(n)",n)
   p.locator('#libraryState').wait_for(state='hidden')
   p.locator('#dock[aria-busy=false]').wait_for()
-  p.locator('#moreTools').click()
-  stats=p.locator('#libraryTools .fine').inner_text()
+  if not p.locator('#contextRail').is_visible():p.locator('#moreTools').click()
+  stats=p.locator('#contextRail .fine').inner_text()
   reads=p.evaluate('readFiles')
   print(n,stats,'full digest reads',len(reads),'rows',p.locator('#songs li').count(),round(time.monotonic()-start,2),flush=True)
   if n==2:assert set(reads)=={'改名41.wav','乐曲97.wav','乐曲512.wav'}

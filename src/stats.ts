@@ -1,5 +1,7 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
 import {statExplorer} from './stat-view.ts'
+import {android} from './native.ts'
+import {foreground,onForeground} from './foreground.ts'
 import { durationText, splitPlayback, type DayScore, type SongIdentity } from './listening.ts'
 import { panel } from './panels.ts'
 import { byId, input, select } from './ui.ts'
@@ -86,12 +88,13 @@ export function createStats(transport:Transport, identity:()=>SongIdentity|undef
     const ticket=++generation
     transport.collect()
     await writes
+    if(android && (!foreground() || !box.open || ticket!==generation))return
     let values:DayScore[]=[]
     try {
       const conn=await database()
       values=await conn.getAll('days')
     } catch {failed=true}
-    if (ticket!==generation || !box.open) return
+    if (ticket!==generation || !box.open || (android && !foreground())) return
     const {ms,returns,rows,count}=explorer(values.concat(fallback))
     byId('statTime').textContent=durationText(ms)
     byId('statSongs').textContent=count+' 首'
@@ -127,16 +130,39 @@ export function createStats(transport:Transport, identity:()=>SongIdentity|undef
       '只记录实际播放时间。暂停、播放器静音、接缝试听和跳过的部分不计时。数据保存在本机。'
   }
   let redraw=0
-  trigger.onclick=()=>{
-    box.showModal()
+  function updatePanel() {
+    clearInterval(redraw)
+    redraw=0
+    if(!box.open || (android && !foreground()))return
     void refresh()
-    redraw=window.setInterval(()=>{if (transport.playing) void refresh()},1300)
+    redraw=window.setInterval(()=>{if (transport.playing) void refresh()},android?3000:1300)
   }
-  box.addEventListener('close',()=>clearInterval(redraw))
+  trigger.onclick=()=>{box.showModal();updatePanel()}
+  box.addEventListener('close',updatePanel)
   period.onchange=()=>void refresh()
   const flush=()=>{transport.collect();return writes}
-  setInterval(()=>{if (transport.playing) transport.collect()},5000)
-  document.addEventListener('visibilitychange',flush)
+  // Collect counts rendered frames since the last checkpoint. Pauses,
+  // seeks, track changes and sleep expiry still settle their own spans.
+  setInterval(()=>{if(transport.playing && !(android && redraw))transport.collect()},android?20000:5000)
+  if(android)onForeground(visible=>{
+    if(!visible)void flush()
+    if(box.open)updatePanel()
+  })
+  else document.addEventListener('visibilitychange',flush)
   window.addEventListener('pagehide',flush)
-  return {flush,privateMode,recording:()=>enabled&&!excluded}
+  async function songTotals() {
+    const id=identity()?.id
+    await flush()
+    let values:DayScore[]=[]
+    try {values=await (await database()).getAll('days')} catch {failed=true}
+    const days=new Set<string>()
+    let ms=0,returns=0,last=''
+    for(const row of values.concat(fallback))if(row.id===id) {
+      days.add(row.day)
+      ms+=row.ms;returns+=row.returns
+      if(row.day>last)last=row.day
+    }
+    return {ms,returns,days:days.size,last,partial:failed}
+  }
+  return {flush,privateMode,songTotals,recording:()=>enabled&&!excluded}
 }

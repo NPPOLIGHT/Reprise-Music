@@ -1,9 +1,10 @@
 import { nativePort, receive } from './native.ts'
+import { thumbnail } from './covers.ts'
 import { panel } from './panels.ts'
 import { byId, button, input, message } from './ui.ts'
 import type { Transport } from './transport.ts'
 
-type Now = {title:string;artist:string;duration:number;rate:number}
+type Now = {title:string;artist:string;album:string;mediaId:string;cover?:Blob;duration:number;rate:number}
 type AndroidActions={
   next:()=>void; previous:()=>void; play:()=>void; pause:(stop?:boolean)=>void; seek:(ms:number)=>void
   now:()=>Now|undefined; deadline:()=>number; check:()=>void
@@ -13,20 +14,85 @@ export function androidMedia(transport:Transport,actions:AndroidActions) {
   const win=location.origin==='https://reprise.invalid'
   let port:MessagePort|undefined
   let mixing=false
+  let preparing=false
+  // Claim the Android media service before the first asynchronous read.
+  // A pending play is cancellable and is not a playing media session yet.
+  function prepare(on:boolean) {
+    // A second tap on a different song renews the bounded native reservation.
+    if(!android || (!on && !preparing))return
+    preparing=on
+    port?.postMessage(on?'play:prepare':'play:ready')
+  }
   let lastPosition=0
+  let lastId='',lastURL=''
+  let job:AbortController|undefined
+  let artTimer=0
+  const encoded=new WeakMap<Blob,string>()
+  const image=byId<HTMLImageElement>('miniArt')
+  // Use the already decoded cover. A late onload, encode or reconnect must
+  // never put the previous song's picture on the lock screen.
+  function artwork() {
+    const song=actions.now(),channel=port
+    if(!channel || !song || song.mediaId!==lastId)return
+    const {mediaId,cover}=song
+    const url=image.currentSrc
+    if(!image.complete || !image.naturalWidth || !url || url!==image.src || url===lastURL)return
+    clearTimeout(artTimer)
+    job?.abort()
+    const {signal}=job=new AbortController()
+    artTimer=window.setTimeout(async()=>{
+      try {
+        let value=cover && encoded.get(cover)
+        if(!value && url.startsWith('data:image/jpeg;base64,') &&
+          Math.max(image.naturalWidth,image.naturalHeight)<=320)value=url
+        if(!value && !url.startsWith('data:image/svg'))
+          value=await thumbnail(image,256,signal)
+        if(signal.aborted || channel!==port || mediaId!==actions.now()?.mediaId ||
+          image.currentSrc!==url || image.src!==url)return
+        lastURL=url
+        if(value && cover)encoded.set(cover,value)
+        const jpeg=value?.split(',')[1]??''
+        if(jpeg.length<=174760 && (jpeg || !url.startsWith('data:image/svg')))
+          channel.postMessage('art:'+JSON.stringify({mediaId,jpeg}))
+      } catch { /* A missing cover must never interrupt playback. */ }
+    },120)
+  }
+  // Android advances the notification position between state updates.
+  // Check for loop returns only while a live voice owns the media session.
+  let positionTimer=0
+  function checkPosition() {
+    if(!transport.playing)return
+    const song=actions.now()
+    if(!song)return
+    const ms=1000*transport.position/song.rate
+    if (ms<lastPosition || ms-lastPosition>=4700)sync()
+    else positionTimer=window.setTimeout(checkPosition,1000)
+  }
   function sync() {
+    clearTimeout(positionTimer)
     if (!port) return
     const current=actions.now()
     if (!current) return
     const position=Math.round(1000*transport.position/current.rate)
+    if(android && transport.playing)positionTimer=window.setTimeout(checkPosition,1000)
     lastPosition=position
     port.postMessage(JSON.stringify({
       position,duration:Math.round(current.duration*1000),title:current.title.slice(0,300),
+      mediaId:current.mediaId,album:current.album.slice(0,180),
       artist:current.artist.slice(0,180),playing:transport.playing,mix:mixing,
       deadline:actions.deadline()
     }))
+    if(lastId!==current.mediaId) {
+      lastId=current.mediaId
+      lastURL=''
+      job?.abort()
+      clearTimeout(artTimer)
+      artwork()
+    }
   }
   function stopped(quit:boolean) {
+    prepare(false)
+    clearTimeout(positionTimer)
     if (android) port?.postMessage(quit?'quit':'stopped')
     else if (win && quit) {
       const host=window as unknown as {chrome:{webview:{postMessage:(msg:string)=>void}}}
@@ -34,6 +100,7 @@ export function androidMedia(transport:Transport,actions:AndroidActions) {
     }
   }
   if (android) {
+    image.addEventListener('load',artwork)
     panel('audio','后台与音频',`
       <label class="check"><input id="mixing" type="checkbox">允许与其他应用同时播放</label>
       <p id="mixNote"></p>
@@ -60,8 +127,10 @@ export function androidMedia(transport:Transport,actions:AndroidActions) {
     window.addEventListener('message',event=>{
       if (event.data!=='reprise-audio' || event.ports.length!==1 || window.parent!==window) return
       port?.close()
+      lastId=''
       port=event.ports[0]
       nativePort(port)
+      if(preparing)port.postMessage('play:prepare')
       port.onmessage=({data})=>{
         if (typeof data!=='string') return
         switch (data) {
@@ -80,14 +149,6 @@ export function androidMedia(transport:Transport,actions:AndroidActions) {
       }
       sync()
     })
-    // Android advances the notification seek bar on its own. Correct it
-    // at loop returns and periodically while the Activity is not visible.
-    setInterval(()=>{
-      const song=actions.now()
-      if (!song || !transport.playing) return
-      const ms=1000*transport.position/song.rate
-      if (ms<lastPosition || ms-lastPosition>=4700) sync()
-    },1000)
   }
-  return {sync,stopped}
+  return {sync,stopped,prepare}
 }

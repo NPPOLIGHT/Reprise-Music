@@ -53,7 +53,25 @@ def connect(pw,app,url):
     else:
         raise TimeoutError('No WebView2 page')
     browser = pw.chromium.connect_over_cdp(url)
-    return next(p for ctx in browser.contexts for p in ctx.pages if p.url==PLAYER)
+    # WebView2 advertises the target before Playwright has attached the page.
+    # Pump its event loop until navigation commits in the new profile.
+    for _ in range(120):
+        assert app.poll() is None, 'Player exited before attaching'
+        for ctx in browser.contexts:
+            for page in ctx.pages:
+                if page.url == PLAYER:
+                    return page
+        assert browser.is_connected(), 'WebView2 disconnected'
+        if browser.contexts and browser.contexts[0].pages:
+            browser.contexts[0].pages[0].wait_for_timeout(50)
+        elif browser.contexts:
+            try:
+                browser.contexts[0].wait_for_event('page', timeout=250)
+            except Error:
+                pass
+        else:
+            time.sleep(.05)
+    raise TimeoutError('WebView2 did not finish attaching the player')
 
 
 PROBE = """
@@ -77,7 +95,17 @@ async()=>{
     }
   }
   AudioBufferSourceNode.prototype.start=function(...args){
-    if(this.buffer.duration===4)measured.pages++
+    // Source pages and output windows differ when the device resamples.
+    // Count contiguous scheduled audio, excluding the interpolation guards.
+    const [when,offset,duration]=args
+    if(Number.isFinite(begin) && duration>0 && offset>=0 &&
+        offset+duration<=this.buffer.duration+1/this.buffer.sampleRate){
+      if(measured.pages && Math.abs(when-measured.end)>1/this.context.sampleRate)
+        measured.discontinuity=true
+      measured.end=when+duration
+      measured.scheduled=(measured.scheduled||0)+duration
+      measured.pages++
+    }
     return start.apply(this,args)
   }
   // Keep scrolling even after playback starts. A busy non-client region
@@ -116,10 +144,11 @@ def test(exe,work):
             page.locator('#dock[aria-busy=false]').wait_for(timeout=90000)
             page.evaluate(PROBE)
             page.wait_for_function("""()=>measured.signal>0 && measured.pages>=2 &&
-                measured.latest>=4800 && document.querySelector('#elapsed').textContent>='00:04'""",
+                measured.scheduled>=5 && measured.latest>=4800 && document.querySelector('#elapsed').textContent>='00:04'""",
                 timeout=12000)
             data=page.evaluate('measured')
             print('Streaming during scroll',data,flush=True)
+            assert not data.get('discontinuity'),data
             assert data['cold'] and data['blocked'] and data['signal']<2500 and not errors,errors
             close=page.locator('#winClose').bounding_box()
             begin=time.monotonic()

@@ -1,0 +1,38 @@
+#dock.emptyDock :is(.centerControls,#customize) {opacity:.45}
+#dock.emptyDock .miniCover img {visibility:hidden}
+#dock.emptyDock #like {visibility:hidden}
+.sweepable,.sweepable * {user-select:none;-webkit-touch-callout:none}
+.sweeping * {cursor:crosshair}
+#songs.selecting .song:has(input:checked),.sweepable label:has(input:checked) {
+  background:color-mix(in srgb,var(--red) 11%,var(--panel))
+}
+#songs.selecting .song :is(.likeRow,.rowMore) {visibility:hidden}
+#songs.selecting .song :is(.albumLink,.pcAlbum button) {pointer-events:none}
+#playlistActions {display:inline-flex;align-items:center;gap:6px;margin-left:6px;vertical-align:middle}
+#playlistActions .button {padding:0 10px;font-size:13px;gap:4px}
+#playlistActions svg {width:16px}
+#library.playlistView #playAll {vertical-align:middle}
+@media(max-width:1200px) {
+  #playlistActions .button {width:38px;min-height:38px;gap:0;padding:0;font-size:0}
+}
+@media(max-width:745px) {
+  #library.playlistView #playAll {padding:0 11px;min-height:36px}
+  #playlistActions {gap:5px;margin-left:4px}
+  #playlistActions .button {width:36px;min-height:36px}
+}
+@media(max-width:377px) {
+  #library.playlistView #playAll {width:40px;gap:0;font-size:0}
+}
+#pickSongs .panelBody {overflow:hidden;min-height:0;display:flex;flex-direction:column}
+#pickSongs .panelBody>* {flex:none}
+#pickSongs #songPool {flex:1 1 auto;min-height:72px;max-height:48dvh;overflow:auto;overscroll-behavior:contain}
+#songPool label {display:flex;align-items:center;min-height:58px;gap:14px;padding:8px 12px;cursor:pointer;border-radius:10px}
+#songPool label:hover {background:var(--control)}
+#songPool input {flex:none;accent-color:var(--red);width:18px;height:18px}
+#songPool span {min-width:0}
+#songPool strong,#songPool small {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#songPool strong {font-size:14px;font-weight:550}
+#songPool small {font-size:12px;margin-top:3px;color:var(--tone)}
+#pickSongs .toolsFoot .button {padding-inline:12px}
+#pickSongs .fine {font-size:12px;color:var(--tone)}
+#pickSongs #poolQuery {width:100%;background:var(--control);border:1px solid var(--line);border-radius:10px;padding:10px 12px;cursor:text}

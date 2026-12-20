@@ -1,6 +1,7 @@
 package local.reprise.player;
 
 import android.content.ContentResolver;
+import android.content.Context;
 import android.content.UriPermission;
 import android.content.res.AssetFileDescriptor;
 import android.database.Cursor;
@@ -20,26 +21,38 @@ import java.util.HashSet;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
+import java.util.regex.Pattern;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-// Only explicit system document grants are indexed. Reads on WebView's
-// background request thread never accept a filesystem path from the page.
+// Only picker grants and checked MediaStore rows are registered. WebView's
+// background request thread never accepts a filesystem path from the page.
 final class MusicFiles {
     private final ContentResolver resolver;
     private final Map<String,Uri> audio=new ConcurrentHashMap<>(), words=new ConcurrentHashMap<>();
     private final Map<String,Uri> covers=new ConcurrentHashMap<>();
     private static final String[] COLUMNS={Document.COLUMN_DOCUMENT_ID,Document.COLUMN_DISPLAY_NAME,
             Document.COLUMN_MIME_TYPE,Document.COLUMN_SIZE,Document.COLUMN_LAST_MODIFIED};
-    MusicFiles(ContentResolver resolver){this.resolver=resolver;}
+    private static final Pattern AUDIO=Pattern.compile("(?i).+\\.(mp3|flac|wav|ogg|oga|opus|m4a|aac|ncm)");
+    final SharedMusic shared;
+
+    MusicFiles(Context app,Consumer<String> send) {
+        resolver=app.getContentResolver();
+        shared=new SharedMusic(app,this,send);
+    }
+    static boolean supported(String name) {
+        return name!=null && AUDIO.matcher(name).matches();
+    }
 
     private static String hex(byte[] bytes) {
         StringBuilder out=new StringBuilder(64);
         for(byte b:bytes) out.append(Character.forDigit(b>>4&15,16)).append(Character.forDigit(b&15,16));
         return out.toString();
     }
-    static String id(Uri uri) {
-        try {return hex(MessageDigest.getInstance("SHA-256").digest(uri.toString().getBytes(StandardCharsets.UTF_8)));}
+    static String id(Uri uri) {return id(uri.toString());}
+    static String id(String identity) {
+        try {return hex(MessageDigest.getInstance("SHA-256").digest(identity.getBytes(StandardCharsets.UTF_8)));}
         catch(Exception impossible){throw new AssertionError(impossible);}
     }
     private static String stem(String name) {
@@ -47,14 +60,19 @@ final class MusicFiles {
         return (i>0?name.substring(0,i):name).toLowerCase(Locale.ROOT);
     }
     private void add(JSONArray output,Uri uri,String name,String root,String path,long size,long modified,Uri lrc,Uri cover,long stamp) throws Exception {
-        if(name==null||!name.matches("(?i).+\\.(mp3|flac|wav|ogg|oga|opus|m4a|aac|ncm)"))return;
+        // MP4 is opt-in only. The page checks for music without a video
+        // track before hashing it. Never include MP4 in a shared/tree scan.
+        if(!supported(name) && !(root.isEmpty() && name!=null && name.toLowerCase(Locale.ROOT).endsWith(".mp4")))return;
         if(size<=0) {
             try(AssetFileDescriptor f=resolver.openAssetFileDescriptor(uri,"r")){
                 if(f!=null)size=f.getLength();
             }
         }
         if(size<=0)return;
-        String key=id(uri);
+        register(output,id(uri),uri,name,root,path,size,modified,lrc,cover,stamp);
+    }
+    void register(JSONArray output,String key,Uri uri,String name,String root,String path,long size,
+                  long modified,Uri lrc,Uri cover,long stamp) throws Exception {
         audio.put(key,uri);
         if(lrc==null)words.remove(key);else words.put(key,lrc);
         if(cover==null)covers.remove(key);else covers.put(key,cover);
@@ -104,6 +122,7 @@ final class MusicFiles {
     }
     WebResourceResponse library() {
         JSONArray all=new JSONArray();
+        shared.restore(all);
         for(UriPermission grant:resolver.getPersistedUriPermissions()) {
             if(!grant.isReadPermission())continue;
             Uri uri=grant.getUri();
@@ -116,6 +135,7 @@ final class MusicFiles {
         Uri uri=audio.remove(key);
         words.remove(key);
         covers.remove(key);
+        if(shared.forget(key))return;
         if(uri!=null && !DocumentsContract.isTreeUri(uri))try {
             resolver.releasePersistableUriPermission(uri,android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
         } catch(SecurityException ignored) { }

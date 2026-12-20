@@ -1,87 +1,130 @@
+import {android} from './native.ts'
 import {openDB,type DBSchema} from 'idb'
-import { reduce,refine,assess,rank,verify,reviewSeconds,type Signal,type Match,type Assessed } from './analysis.ts'
+import { rank,reviewSeconds,type Signal,type Assessed } from './analysis.ts'
 import { markerRegion, trackKey, wavLoop, type Details, type AlbumTags } from './tracks.ts'
+import type {Mp4Info} from './mp4.ts'
 import { inspectFile,recentDetails } from './media.ts'
 import type { Choice } from './loop.ts'
 import { peaks } from './wave.ts'
 import { PagedAudio, type AudioDataSource, type ReviewPcm } from './stream.ts'
-import { region, valid, analysisBuffer } from './loop.ts'
-import { edges, type Suggestion } from './automatic.ts'
+import { valid, dryChannel } from './loop.ts'
+import { EdgeMeter, type Suggestion } from './automatic.ts'
 import { active, profile } from './profiles.ts'
 import { PcmCache } from './playback-cache.ts'
 import { BLOCK, boundedRead, fingerprint, largeWavLoop, readRange } from './file-access.ts'
 
-declare const ANALYSIS_WORKER: string
-declare const DEMO_BASE64: Record<string,string>
+import {bufferOverview} from './review-buffer.ts'
+import {withReview} from './review-worker.ts'
+import {minSpan} from './deep.ts'
+import {withBreath} from './tiers.ts'
+import {deeper} from './review-deep.ts'
 
 export type Entry = AlbumTags & {
+  albumSource?:Entry
+  albumOverride?:import('./albums.ts').AlbumOverride
   id:string; file?:File; demo?:string; name:string; artist?:string; album?:string;
   channels?:number;marker?:Details['marker'];gain?:Details['gain']
   rate?:number; seconds?:number; kind?:string; localRef?:string; size?:number
   key?:string; modified?:number; filename?:string; path?:string; root?:string; missing?:boolean
   lyricFile?:File; lyricRef?:boolean; stamp?:string
-  coverFile?:File; coverRef?:string; codec?:'MP3'|'FLAC'; tagVersion?:number
+  coverFile?:File; coverRef?:string; codec?:'MP3'|'FLAC'|'M4A'; mp4?:Mp4Info; tagVersion?:number
 }
 export type Track = {
   details?:Promise<void>
   artwork?:Promise<void>
   review?:Promise<void>
+  deep?:boolean
+  analyseDeep:(signal:AbortSignal)=>Promise<boolean>
   analyseOnDemand?:()=>Promise<void>
   info: Details; data:AudioDataSource;fallback?:Suggestion; key:string; choices:Choice[]; peaks:Float32Array; note?:string
 }
 
-function analyse(data:AudioBuffer, signal:AbortSignal):Promise<Choice[]> {
-  if (data.duration<7 || data.duration>1200) return Promise.resolve([])
-  const channels=Array.from({length:Math.min(2,data.numberOfChannels)},(_,ch)=>data.getChannelData(ch))
-  return findMatches(reduce(channels,data.sampleRate),signal)
-    .then(matches=>refine(matches,channels,data.sampleRate))
-}
-function findMatches(small:Signal,signal:AbortSignal):Promise<Match[]> {
-  signal.throwIfAborted()
-  const url=URL.createObjectURL(new Blob([ANALYSIS_WORKER],{type:'text/javascript'}))
-  const w=new Worker(url)
-  URL.revokeObjectURL(url)
-  return new Promise<Match[]>((resolve,reject)=>{
-    const cancel=()=>{w.terminate();reject(new Error('已切歌'))}
-    signal.addEventListener('abort',cancel,{once:true})
-    w.onerror=e=>{
-      signal.removeEventListener('abort',cancel)
-      e.preventDefault()
-      reject(new Error(e.message))
+type Retain=(small:Signal)=>void
+
+// Keep the search and all native-rate checks off the UI thread. Each check
+// needs only adjoining windows around the proposed A and B, including the
+// entire balance and continuation checks. Keep the original candidate order.
+async function findMatches(data:AudioDataSource,small:Signal,signal:AbortSignal,
+                           channels:number[],retain?:Retain,pcm?:ReviewPcm) {
+  const {sampleRate,length}=data
+  const format={sampleRate,length},paged='page' in data
+  return withReview(signal,async review=>{
+    const result=await review(small)
+    retain?.(result.small)
+    const chosen:Assessed[]=[]
+    let windows:Float32Array<ArrayBuffer>[]=[]
+    for(const match of paged?result.matches.slice(0,8):result.matches) {
+      signal.throwIfAborted()
+      if(!channels.length)break
+      const before=Math.min(match.a,Math.ceil(sampleRate*reviewSeconds.before))
+      const after=Math.min(length-match.b,Math.ceil(sampleRate*reviewSeconds.after))
+      if(after<=0)continue
+      const count=before+after
+      if(windows[0]?.length!==2*count)windows=channels.map(()=>new Float32Array(2*count))
+      for(const [i,start] of [match.a-before,match.b-before].entries()) {
+        if(paged) {
+          const part=await data.read(start,count,pcm)
+          signal.throwIfAborted()
+          channels.forEach((ch,k)=>part.copyFromChannel(windows[k].subarray(i*count,(i+1)*count),ch))
+        } else {
+          channels.forEach((ch,k)=>dryChannel(data,ch,start,count,windows[k].subarray(i*count,(i+1)*count)))
+        }
+      }
+      const reply=await review({format,match,before,windows,paged})
+      windows=reply.windows
+      if(reply.tested)chosen.push(reply.tested)
+      if(paged && chosen.length>=6 && chosen.some(item=>item.choice.tier==='strict'))break
     }
-    w.onmessage=({data:result}:MessageEvent<Match[]>)=>{
-      signal.removeEventListener('abort',cancel)
-      resolve(result)
-    }
-    w.postMessage(small,[small.samples.buffer as ArrayBuffer])
-  }).finally(()=>w.terminate())
+    return {choices:rank(chosen,sampleRate),transition:result.transition}
+  })
 }
 
-async function inspectEnds(stream:PagedAudio,signal:AbortSignal):Promise<{choices:Choice[];fallback:Suggestion}> {
+type Inspection={choices:Choice[];fallback:Suggestion;note?:string}
+// If the phrase worker is unavailable, the signal-level result is still
+// usable. Don't persist a failed analysis as a completed decision.
+function onlyEdges(fallback:Suggestion,signal:AbortSignal):Inspection {
+  signal.throwIfAborted()
+  const note=fallback.source==='edges'?'乐句分析未完成，已去除首尾弱声。':'乐句分析未完成，已保留整曲。可拖动 A、B 调整。'
+  return {choices:[],fallback,note}
+}
+async function inspectEnds(stream:PagedAudio,signal:AbortSignal):Promise<Inspection> {
   const sr=stream.sampleRate
   const frames=Math.min(Math.floor(stream.length*.4),Math.round(sr*16),1024*1024)
   const shift=stream.length-2*frames
   const excerpt=new AudioBuffer({numberOfChannels:Math.min(2,stream.numberOfChannels),length:2*frames,sampleRate:sr})
+  const meter=new EdgeMeter(excerpt)
   for(const end of [false,true]) {
     const audio=await stream.read(end?stream.length-frames:0,frames)
     signal.throwIfAborted()
-    for(let i=0;i<excerpt.numberOfChannels;i++) excerpt.copyToChannel(audio.getChannelData(i),i,end?frames:0)
+    const samples=Array.from({length:audio.numberOfChannels},(_,i)=>audio.getChannelData(i))
+    meter.add(end?frames:0,samples)
+    for(let i=0;i<excerpt.numberOfChannels;i++) excerpt.copyToChannel(samples[i],i,end?frames:0)
   }
-  const fallback=edges(excerpt)
-  fallback.points.b+=shift
-  const matches=await analyse(excerpt,signal)
+  const fallback=meter.finish()
+  // The middle is unobserved. Never cross the join between the two excerpts
+  // even if one whole excerpt is quiet.
+  fallback.points.a=Math.min(fallback.points.a,frames)
+  fallback.points.b=Math.max(fallback.points.b,frames)+shift
+  const {small,active}=await bufferOverview(excerpt,signal)
+  const matches=small?await findMatches(excerpt,small,signal,active)
+    .then(result=>result.choices).catch(()=>undefined):[]
+  if(!matches)return onlyEdges(fallback,signal)
+  // The excerpts are adjacent only in this buffer. A path across the
+  // artificial join cannot establish a genuine sequence of following bars.
   const choices=matches.filter(m=>m.a<frames && m.b>=frames)
-    .map(m=>({...m,b:m.b+shift})).filter(m=>valid(m,stream))
+    .map(m=>({...m,b:m.b+shift,bars:undefined,beatsPerBar:undefined,
+      strong:false,tier:undefined,continuation:'short' as const,
+      method:m.method==='bar'?'phrase' as const:m.method})).filter(m=>valid(m,stream))
   return {choices,fallback}
 }
 
 let fullReview:Promise<void>|undefined
-async function inspectStream(stream:PagedAudio,signal:AbortSignal):Promise<Inspection> {
+async function inspectStream(stream:PagedAudio,signal:AbortSignal,retain:Retain):Promise<Inspection> {
   // Keep a strict ceiling for multi-hour concerts, very high rates and many
   // channels. Typical songs can use motifs anywhere in the recording.
   if(stream.duration>480 || stream.sampleRate>96000 || stream.numberOfChannels>2)
     return inspectEnds(stream,signal)
-  if(!stream.reviewBytes)return inspectOverview(stream,signal)
+  if(!stream.reviewBytes)return inspectOverview(stream,signal,retain)
   // decodeAudioData cannot be interrupted mid-call. Cancel queued requests
   // before allocating and allow at most one full temporary decode at a time.
   while(fullReview) {
@@ -89,61 +132,37 @@ async function inspectStream(stream:PagedAudio,signal:AbortSignal):Promise<Inspe
     signal.throwIfAborted()
   }
   const release=songs.reserve(stream.reviewBytes)
-  if(!release)return inspectOverview(stream,signal)
+  if(!release)return inspectOverview(stream,signal,retain)
   let unlock!:()=>void
   fullReview=new Promise(done=>{unlock=done})
   try {
     const pcm=await stream.decodeReview(signal).catch(()=>undefined)
     signal.throwIfAborted()
-    if(pcm)return await inspectOverview(stream,signal,pcm)
+    if(pcm)return await inspectOverview(stream,signal,retain,pcm)
   } finally {
     release()
     fullReview=undefined
     unlock()
   }
-  return inspectOverview(stream,signal)
+  return inspectOverview(stream,signal,retain)
 }
 
-async function inspectOverview(stream:PagedAudio,signal:AbortSignal,review?:ReviewPcm):Promise<Inspection> {
-  const sr=stream.sampleRate
+async function inspectOverview(stream:PagedAudio,signal:AbortSignal,retain:Retain,review?:ReviewPcm):Promise<Inspection> {
+  let fallback:Suggestion|undefined
   try {
-    const overview=await stream.overview(signal,review)
-    const trimmed=edges({length:overview.samples.length,sampleRate:overview.rate,numberOfChannels:1,
-      getChannelData:()=>overview.samples})
-    const fallback:Suggestion={source:trimmed.source,points:region(trimmed.points.a*overview.stride,
-      stream.length-(overview.samples.length-trimmed.points.b)*overview.stride,stream,0)}
-    const matches=await findMatches(overview,signal)
-    const chosen:Assessed[]=[]
-    for(const m of matches.slice(0,6)) {
-      signal.throwIfAborted()
-      const before=Math.min(m.a,Math.ceil(sr*reviewSeconds.before))
-      const after=Math.min(stream.length-m.b,Math.ceil(sr*reviewSeconds.after))
-      const count=before+after
-      if(count<=before)continue
-      const a=await stream.read(m.a-before,count,review)
-      const b=await stream.read(m.b-before,count,review)
-      const both=Array.from({length:stream.numberOfChannels},(_,ch)=>{
-        const joined=new Float32Array(count*2)
-        joined.set(a.getChannelData(ch))
-        joined.set(b.getChannelData(ch),count)
-        return joined
-      }).filter(ch=>ch.some(x=>Math.abs(x)>1e-6))
-      if(!both.length)continue
-      const proof=verify({...m,a:before,b:before+count},both,sr)
-      const tested=assess(m,proof,stream)
-      if(tested)chosen.push(tested)
-      if(chosen.length>=3 && chosen.some(item=>item.choice.strong))break
-    }
-    const choices=rank(chosen,sr)
-    return {choices,fallback}
+    const meter=new EdgeMeter(stream)
+    const overview=await stream.overview(signal,review,undefined,meter)
+    fallback=meter.finish()
+    const channels=Array.from({length:stream.numberOfChannels},(_,ch)=>ch)
+    const result=await findMatches(stream,overview,signal,channels,retain,review)
+    return {choices:withBreath(result.choices,result.transition),fallback}
   } catch {
     signal.throwIfAborted()
-    return inspectEnds(stream,signal)
+    return fallback?onlyEdges(fallback,signal):inspectEnds(stream,signal)
   }
 }
 
-type Inspection=Awaited<ReturnType<typeof inspectEnds>>
-type Analysis=Inspection & {peaks:Float32Array}
+type Analysis=Inspection & {peaks:Float32Array;deep?:boolean}
 type CachedEnds=Analysis & {at:number}
 interface AnalysisDB extends DBSchema {
   ends:{key:string;value:CachedEnds;indexes:{at:number}}
@@ -159,22 +178,27 @@ async function analysisStore() {
 // Store only automatic results. The two decoders may disagree on priming
 // or padding, so don't share frame positions across different decode paths.
 const recentAnalysis=new Map<string,Analysis>()
-async function inspectBuffer(input:AudioBuffer,signal:AbortSignal):Promise<Analysis> {
-  let data=analysisBuffer(input)
-  const channels=()=>Array.from({length:Math.min(2,data.numberOfChannels)},(_,ch)=>data.getChannelData(ch))
-  let choices:Choice[]=[]
-  if(data.duration>=7 && data.duration<=1200) {
-    const matches=await findMatches(reduce(channels(),data.sampleRate),signal)
-    signal.throwIfAborted()
-    // Starting a voice may detach all channel views while the worker runs.
-    // Reacquire views and account for any newly installed crossfade.
-    data=analysisBuffer(data)
-    choices=refine(matches,channels(),data.sampleRate)
-  }
-  return {choices,fallback:edges(data),peaks:peaks(data)}
+async function inspectBuffer(data:AudioBuffer,signal:AbortSignal,retain:Retain):Promise<Analysis> {
+  const {small,active,fallback,peaks}=await bufferOverview(data,signal)
+  if(!small)return {choices:[],fallback,peaks}
+  const result=await findMatches(data,small,signal,active,retain).catch(()=>undefined)
+  signal.throwIfAborted()
+  if(!result)return {...onlyEdges(fallback,signal),peaks}
+  return {choices:withBreath(result.choices,result.transition),fallback,peaks}
 }
 
-async function cachedAnalysis(id:string,data:AudioDataSource,signal:AbortSignal):Promise<Analysis> {
+async function remember(db:Awaited<ReturnType<typeof analysisStore>>|null,id:string,result:Analysis) {
+  if(db) try {
+    const tx=db.transaction('ends','readwrite')
+    void tx.done.catch(()=>{})
+    await tx.store.put({...result,at:Date.now()},id)
+    const surplus=await tx.store.count()-512
+    if (surplus>0) for(const k of await tx.store.index('at').getAllKeys(null,surplus)) await tx.store.delete(k)
+    await tx.done
+  } catch { /* Playback is still available when storage is full. */ }
+}
+
+async function cachedAnalysis(id:string,data:AudioDataSource,signal:AbortSignal,retain:Retain):Promise<Analysis> {
   const paged='page' in data
   const db=await analysisStore().catch(()=>null)
   try {
@@ -183,22 +207,21 @@ async function cachedAnalysis(id:string,data:AudioDataSource,signal:AbortSignal)
     if(hit?.peaks instanceof Float32Array && hit.peaks.length===(paged?data.peaks.length:Math.min(2100,data.length)) &&
        hit.peaks.every(Number.isFinite) && hit.fallback?.points && valid(hit.fallback.points,data) &&
        hit.fallback.points.limit===undefined && ['edges','full'].includes(hit.fallback.source) &&
-       Array.isArray(hit.choices) && hit.choices.length<=3 && hit.choices.every(c=>c && c.kind==='match' &&
+       Array.isArray(hit.choices) && hit.choices.length<=12 && hit.choices.every(c=>c && c.kind==='match' &&
+         ['bar','wave','phrase','rhythm','spectrum','pickup','breath'].includes(c.method??'') &&
+         (c.method!=='breath'||(!c.strong && !c.tier && !c.continuation && c.fade>0)) &&
+         (c.tier===undefined || ['strict','natural','long','wide'].includes(c.tier)) &&
+         (c.method!=='bar'||(Number.isSafeInteger(c.bars) && (c.bars??0)>0 && [3,4].includes(c.beatsPerBar??0))) &&
+         (c.continuation===undefined || (!c.strong && c.tier!=='strict' && c.tier!=='natural' &&
+           ['diverges','short'].includes(c.continuation))) &&
          typeof c.strong==='boolean' && c.limit===undefined && valid(c,data))) {
       if(paged)data.peaks.set(hit.peaks)
-      return {choices:hit.choices,fallback:hit.fallback,peaks:paged?data.peaks:hit.peaks}
+      return {choices:hit.choices,deep:hit.deep===true,fallback:hit.fallback,peaks:paged?data.peaks:hit.peaks}
     }
-    const result:Analysis=paged?{...await inspectStream(data,signal),peaks:data.peaks}:
-      await inspectBuffer(data,signal)
+    const result:Analysis=paged?{...await inspectStream(data,signal,retain),peaks:data.peaks}:
+      await inspectBuffer(data,signal,retain)
     signal.throwIfAborted()
-    if(db) try {
-      const tx=db.transaction('ends','readwrite')
-      void tx.done.catch(()=>{})
-      await tx.store.put({...result,at:Date.now()},id)
-      const surplus=await tx.store.count()-512
-      if (surplus>0) for(const k of await tx.store.index('at').getAllKeys(null,surplus)) await tx.store.delete(k)
-      await tx.done
-    } catch { /* Playback is still available when storage is full. */ }
+    if(!result.note)await remember(db,id,result)
     return result
   } finally {db?.close()}
 }
@@ -246,9 +269,42 @@ function optional<T>(signal:AbortSignal,read:(s:AbortSignal)=>Promise<T>,timeout
   })
 }
 
-function prepare(track:Track,signal:AbortSignal,automatic:boolean,supplement?:Supplements) {
-  const {data,key,info}=track
-  const id=['phrases-v5','page' in data?'paged':'buffer',key,data.length,data.sampleRate,data.numberOfChannels].join('/')
+function prepare(input:Omit<Track,'analyseDeep'>,signal:AbortSignal,automatic:boolean,supplement?:Supplements) {
+  const {data,key,info}=input
+  let small:Signal|undefined
+  const track:Track={...input,analyseDeep:async task=>{
+    await track.details
+    if(signal.aborted||task.aborted||track.deep||track.note||!track.fallback||track.review||
+       active(profile(key),data)||data.numberOfChannels>2)return false
+    const span=minSpan(track.choices,data)
+    if(!span)return false
+    const previous=track.choices
+    const current=()=>!task.aborted&&!signal.aborted&&track.choices===previous&&!active(profile(key),data)
+    try {
+      const source=small
+      small=undefined
+      const choices=await deeper(data,previous,span,task,source)
+      if(!current())return false
+      const result:Analysis={choices,deep:true,fallback:track.fallback,peaks:track.peaks}
+      Object.assign(track,result)
+      cacheResult(result)
+      // Complete the UI handoff immediately. Storage may be blocked
+      // by another WebView and must never hold back a verified result.
+      void analysisStore().then(db=>remember(db,id,result).finally(()=>db.close())).catch(()=>{})
+      return true
+    } catch {
+      // A cancelled read, failed worker or unsupported codec leaves the
+      // working quick selection intact. Retry on the next request.
+      return false
+    }
+  }}
+  const path='page' in data?data.renderKey||'paged':'buffer'
+  const id=['phrases-v11',path,key,data.length,data.sampleRate,data.numberOfChannels].join('/')
+  const cacheResult=(result:Analysis)=>{
+    if(recentAnalysis.size>=64 && !recentAnalysis.has(id))
+      recentAnalysis.delete(recentAnalysis.keys().next().value!)
+    recentAnalysis.set(id,result)
+  }
   const mark=()=>{
     const point=markerRegion(info.marker,data)
     if(point)track.choices=[{...point,kind:'tag',strong:true}]
@@ -273,11 +329,12 @@ function prepare(track:Track,signal:AbortSignal,automatic:boolean,supplement?:Su
   track.analyseOnDemand=()=>track.review??=(track.details??yieldTurn()).then(async()=>{
     signal.throwIfAborted()
     if(mark())return
-    const result=await cachedAnalysis(id,data,signal)
+    const result=await cachedAnalysis(id,data,signal,raw=>{small=raw})
     signal.throwIfAborted()
     Object.assign(track,result)
-    if(recentAnalysis.size>=64)recentAnalysis.delete(recentAnalysis.keys().next().value!)
-    recentAnalysis.set(id,result)
+    if(result.note){small=undefined;return}
+    if(!minSpan(result.choices,data)||active(profile(key),data)||data.numberOfChannels>2)small=undefined
+    cacheResult(result)
   }).catch(()=>{
     if(!signal.aborted)track.note='自动分析未完成，可以手动指定起点和终点。'
   }).finally(()=>{
@@ -313,15 +370,16 @@ async function decodeSlot(signal:AbortSignal) {
   return ()=>{decoding--;queued.forEach(wake=>wake())}
 }
 
-export async function loadTrack(entry:Entry,ctx:AudioContext,signal:AbortSignal,playNow=false,infinite=false):Promise<Track> {
+export async function loadTrack(entry:Entry,ctx:AudioContext,signal:AbortSignal,_playNow=false,infinite=false):Promise<Track> {
   signal.throwIfAborted()
   if (entry.missing) throw new Error('文件暂时离线，重新连接后刷新曲库即可。')
-  const demo=entry.demo
-  const rateFor=(rate?:number)=>!demo && !mobile && rate && rate>=8000 &&
-    rate<ctx.sampleRate && Number.isSafeInteger(rate)?rate:ctx.sampleRate
+  const decodeRate=(info:Details)=>{
+    const sr=info.sourceRate
+    return android && sr!==undefined && Number.isSafeInteger(sr) && sr>=8000 && sr<=96000?sr:ctx.sampleRate
+  }
   const known=recentDetails(entry)
   if(known && entry.key) {
-    const hit=songs.get([entry.key,rateFor(known.sourceRate)].join('/'))
+    const hit=songs.get([entry.key,decodeRate(known)].join('/'))
     if(hit) {
       // A warm PCM hit needs only a live access check, not the header windows.
       const size=entry.size??0
@@ -331,43 +389,47 @@ export async function loadTrack(entry:Entry,ctx:AudioContext,signal:AbortSignal,
       return prepare({key:entry.key,info:known,data:hit.data,peaks:hit.peaks,choices:[]},signal,infinite)
     }
   }
-  const media=demo?undefined:await inspectFile(entry,true,signal,true)
-  const size=media?.source.size??0
-  const info:Details=media?.info??{title:entry.name,artist:entry.artist,album:entry.album,encoding:'MP3',sourceRate:entry.rate}
+  const media=await inspectFile(entry,true,signal,true)
+  const size=media.source.size
+  const info:Details=media.info
   signal.throwIfAborted()
   const duration=info.duration??entry.seconds??0
-  // A 96/192 kHz output device shouldn't double or quadruple the decoded
-  // working set of a 44.1 kHz recording. The audio graph resamples on output.
-  const nativeRate=rateFor(info.sourceRate)
+  // Keep the declared source clock for small Android files as well. Large
+  // and higher-rate files still use the bounded native-rate page decoder.
+  const nativeRate=decodeRate(info)
   const bufferId=(key:string)=>[key,nativeRate].join('/')
   if(entry.key) {
     const saved=songs.get(bufferId(entry.key))
     if(saved) {
       // A cached decode shouldn't bypass a disconnected disk or revoked grant.
-      if(media)await media.source.read(size-1,size,signal)
+      await media.source.read(size-1,size,signal)
       signal.throwIfAborted()
       info.marker??=saved.marker
       return prepare({key:entry.key,info,data:saved.data,peaks:saved.peaks,choices:[]},signal,infinite,media)
     }
   }
-  const requiresPages=!demo && (size>=(mobile?28:52)*BLOCK || duration>(mobile?220:380) ||
-    duration*nativeRate*(info.channels??2)*4>(mobile?76:136)*BLOCK || (!duration && size>6*BLOCK))
+  const vivid=media.mp4?.vivid
+  const requiresPages=vivid || (android && (info.sourceRate??0)>96000) || size>=(mobile?28:52)*BLOCK || duration>(mobile?220:380) ||
+    duration*nativeRate*(info.channels??2)*4>(mobile?76:136)*BLOCK || (!duration && size>6*BLOCK)
   // The FLAC page decoder preserves source-frame positions. MP3 decoder
   // delay can differ, so keep short MP3s on their original decode path.
-  const fastStart=media?.source.kind==='FLAC' && duration>45
+  const fastStart=media.source.kind==='FLAC' && duration>45
   if(requiresPages || fastStart) {
     let data:PagedAudio|undefined
     try {
-      if(!info.marker) info.marker=await largeWavLoop(entry,signal,media!.source)
+      if(!info.marker) info.marker=await largeWavLoop(entry,signal,media.source)
       const key=entry.key??await fingerprint(entry,signal)
-      data=await PagedAudio.open(media!.source,signal,heads.get(key)?.data)
+      const headId=(render:string)=>render?key+'/'+render:key
+      data=await PagedAudio.open(media.source,signal,render=>heads.get(headId(render))?.data)
       const head=await data.page(0)
       signal.throwIfAborted()
-      heads.put(key,{data:head})
+      if(!data.vivid?.objects)heads.put(headId(data.renderKey),{data:head})
       return prepare({info,key,data,peaks:data.peaks,choices:[]},signal,infinite,media)
     } catch(e) {
       data?.dispose()
       signal.throwIfAborted()
+      if(vivid)throw e instanceof Error && /[\u4e00-\u9fff]/.test(e.message)?e:
+        new Error('无法解码此 AV3A 臻音全景声文件。')
       if(requiresPages && (size>40*BLOCK || duration>360 || !duration))
         throw new Error('长音频分段读取失败，请检查格式或重新选择文件。'+(e instanceof Error?e.message:''))
     }
@@ -376,16 +438,15 @@ export async function loadTrack(entry:Entry,ctx:AudioContext,signal:AbortSignal,
   let handedOff=false
   try {
     signal.throwIfAborted()
-    const raw=demo?Uint8Array.from(atob(DEMO_BASE64[demo]),ch=>ch.charCodeAt(0)).buffer:
-      (await media!.source.read(0,size,signal)).buffer
+    const raw=(await media.source.read(0,size,signal)).buffer
     signal.throwIfAborted()
     if(entry.kind==='WAV'&&!info.marker) info.marker=wavLoop(raw)
     // Start the digest while the decoder consumes the same byte array.
     // WebCrypto takes a snapshot before decodeAudioData detaches its input.
-    const digest=demo?'reprise.v1.'+demo:(entry.kind==='NCM' || entry.file)?
+    const digest=(entry.kind==='NCM' || entry.file)?
       entry.key??fingerprint(entry,signal):trackKey(raw).catch(()=>'').then(v=>v||fingerprint(entry,signal))
-    const decoder=nativeRate===ctx.sampleRate?ctx:new OfflineAudioContext(1,1,nativeRate)
-    const decoded=decoder.decodeAudioData(raw)
+    const decoded=nativeRate===ctx.sampleRate?ctx.decodeAudioData(raw):
+      new OfflineAudioContext(1,1,nativeRate).decodeAudioData(raw)
     // An aborted caller can leave immediately. Keep its slot occupied until
     // the browser really releases the decoder, even if the digest fails.
     void decoded.then(release,release)
@@ -396,7 +457,6 @@ export async function loadTrack(entry:Entry,ctx:AudioContext,signal:AbortSignal,
     const initial=info.marker?peaks(data):quickPeaks(data)
     songs.put(bufferId(key),{data,marker:info.marker,peaks:initial})
     const track=prepare({info,key,data,peaks:initial,choices:[]},signal,infinite,media)
-    if(demo && !playNow)await track.analyseOnDemand?.()
     signal.throwIfAborted()
     return track
   } finally {if(!handedOff)release()}

@@ -5,6 +5,7 @@ import sys
 import re
 from pathlib import Path
 from PIL import Image,ImageChops
+from local_fixture import main_menu,seed
 from playwright.sync_api import sync_playwright,expect
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -13,7 +14,7 @@ PAGE=ROOT/(sys.argv[1] if len(sys.argv)>1 else ("dist/"+json.loads((ROOT/"packag
 def angle(page):
     return page.evaluate("""() => [
         performance.now(),
-        parseFloat(getComputedStyle(document.querySelector('#play')).getPropertyValue('--prism-angle'))
+        (document.querySelector('#play .rimWindow>i')?.getAnimations()[0]?.currentTime??0)/100
     ]""")
 
 def speed(start,end):
@@ -30,24 +31,27 @@ def check(browser,mobile):
     click=lambda name:get(name).tap() if mobile else get(name).click()
     def ready():
         p.locator('#dock[aria-busy=false]').wait_for()
-        p.wait_for_function("getComputedStyle(document.documentElement).getPropertyValue('--near-stars').includes('blob:')")
+        p.wait_for_function("()=>getComputedStyle(document.documentElement).getPropertyValue('--near-stars').includes('blob:')")
     def width(name):
-        return get(name).evaluate("e=>parseFloat(getComputedStyle(e,'::before').paddingTop)")
+        return get(name).evaluate("e=>parseFloat(getComputedStyle(e.querySelector('.rimWindow')||e,e.querySelector('.rimWindow')?null:'::before').paddingTop)")
     def phase():
-        return p.evaluate("getComputedStyle(document.querySelector('#progress')).getPropertyValue('--ribbon-phase')")
+        return get('progress').evaluate("""e=>{
+            const sky=e.parentElement.querySelector('.rimWindow>i')
+            return sky?getComputedStyle(sky).transform:'static'
+        }""")
     def capture():
-        return Image.open(io.BytesIO(get('open').screenshot())).convert('RGB')
+        return Image.open(io.BytesIO(get('moreTools').screenshot())).convert('RGB')
 
     p.goto(PAGE.resolve().as_uri())
     ready()
     assert get('windowActions').count()==0
-    assert width('open')==3 and width('play')==3.5
-    click('appearance')
+    assert width('moreTools')==3 and width('play')==3.5
+    main_menu(p);click('appearance')
     expect(get('edgeWidth')).to_have_value('3')
     get('edgeWidth').press('Home')
-    assert width('open')==1
+    assert width('moreTools')==1
     get('edgeWidth').press('End')
-    assert width('open')==5
+    assert width('moreTools')==5
     get('edgeWidth').press('ArrowLeft')
     expect(get('edgeValue')).to_have_text('4.5 px')
     get('dust').press('ArrowLeft')
@@ -58,8 +62,9 @@ def check(browser,mobile):
     p.keyboard.press('Escape')
     p.reload()
     ready()
-    assert width('open')==4.5 and width('play')==5
-    click('appearance')
+    seed(p)
+    assert width('moreTools')==4.5 and width('play')==5
+    main_menu(p);click('appearance')
     for theme in ('classic','paper','lines','night'):
         get('theme').select_option(theme)
         expect(get('edgeWidth')).to_be_hidden()
@@ -88,7 +93,7 @@ def check(browser,mobile):
     changed=sum(max(diff.getpixel((x,y)))>16 for x in range(w) for y in range(h))
     centre=diff.crop((inset,inset,w-inset,h-inset))
     assert changed>35 and max(pair[1] for pair in centre.getextrema())<=3, (changed,centre.getextrema())
-    assert p.evaluate("getComputedStyle(document.querySelector('#appearance'),'::before').backgroundPosition !== getComputedStyle(document.querySelector('#stats'),'::before').backgroundPosition")
+    assert p.evaluate("getComputedStyle(document.querySelector('#moreTools .rimWindow>i')).backgroundPosition !== getComputedStyle(document.querySelector('#play .rimWindow>i')).backgroundPosition")
     if mobile:
         click('expand')
         p.wait_for_timeout(470)
@@ -108,17 +113,17 @@ def check(browser,mobile):
     assert idle!=phase() and p.locator('.glint').count()==0
     resting=speed(start,angle(p))
     assert 5<resting<15 and playing>resting*1.25, (resting,playing)
-    click('appearance');click('saver')
+    main_menu(p);click('appearance');click('saver')
     p.keyboard.press('Escape')
     frozen=phase()
     click('play')
     p.wait_for_timeout(550)
     assert frozen==phase() and p.locator('.glint').count()==0
     click('play')
-    click('appearance');click('saver')
+    main_menu(p);click('appearance');click('saver')
     get('edgeWidth').press('ArrowRight')
     p.keyboard.press('Escape')
-    click('moreTools');click('transferLibrary')
+    main_menu(p);click('transferLibrary')
     with p.expect_download() as target:
         click('exportBundle')
     contents=target.value.path().read_bytes()
@@ -134,8 +139,9 @@ def exchange(browser,data):
     get=lambda name:p.locator('#'+name)
     p.goto(PAGE.resolve().as_uri())
     p.locator('#dock[aria-busy=false]').wait_for()
+    seed(p)
     for prefs in [False,True]:
-        get('moreTools').click()
+        main_menu(p)
         get('transferLibrary').click()
         with p.expect_file_chooser() as box:
             get('importBundle').click()
@@ -158,6 +164,7 @@ def long_list(browser):
     p.on('pageerror',lambda error:errors.append(str(error)))
     p.goto(PAGE.resolve().as_uri())
     p.locator('#dock[aria-busy=false]').wait_for()
+    seed(p)
     p.evaluate("""()=>{
         const row=document.querySelector('#songs li:not(.current)')
         for(let i=0;i<160;i++)row.parentNode.append(row.cloneNode(true))

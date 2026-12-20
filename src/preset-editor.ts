@@ -1,10 +1,11 @@
-import {convert,region,type Region} from './loop.ts'
+import {convert,region,type PreviewTime,type Region} from './loop.ts'
 import {profile,type Profile,type Preset} from './profiles.ts'
 import type {Track} from './loader.ts'
 import type {Transport} from './transport.ts'
 import {byId,button,input,select,icon,message} from './ui.ts'
 
-export function presetEditor(change:(r?:Region)=>void,transport:Transport,unlock:()=>Promise<boolean>) {
+export function presetEditor(change:(r?:Region)=>void,transport:Transport,unlock:()=>Promise<boolean>,
+    previewSeconds:()=>PreviewTime) {
   const fields=document.createElement('section')
   fields.className='recipe'
   fields.innerHTML=`
@@ -22,6 +23,7 @@ export function presetEditor(change:(r?:Region)=>void,transport:Transport,unlock
   document.querySelector('#custom .actions')!.prepend(blind)
   let track:Track, book:Profile, current=-1
   let automatic:Region,draft:Region
+  let staged=false
   const details=()=>book.presets[current]
 
   function repaint() {
@@ -48,6 +50,7 @@ export function presetEditor(change:(r?:Region)=>void,transport:Transport,unlock
     if(book.presets.length>=100) {message('本曲最多保存 100 个方案。');return false}
     const item:Preset={name:freshName(focus && details()?'副歌':'主体'),rate:track.data.sampleRate,
       selection:{a:draft.a,b:draft.b,fade:draft.fade,...(details()?.selection.limit?{limit:details().selection.limit}:{})}}
+    staged=false
     current=book.presets.push(item)-1
     repaint()
     if(focus) { name.focus();name.select() }
@@ -85,6 +88,7 @@ export function presetEditor(change:(r?:Region)=>void,transport:Transport,unlock
     const item=book.presets[index]
     const selection=item?convert(item.selection,item.rate,track.data):undefined
     if(item && !selection) {message('这组接点超出当前歌曲长度。');repaint();return}
+    staged=false
     current=index
     draft=selection??automatic
     repaint()
@@ -96,29 +100,36 @@ export function presetEditor(change:(r?:Region)=>void,transport:Transport,unlock
   button('duplicate').onclick=()=>{if(newCopy(true))change(draft)}
   button('dropPreset').onclick=()=>{if(details()) {book.presets.splice(current,1);choose(-1)}}
   const compare=blindSession(transport,unlock)
-  blind.onclick=()=>compare(track,draft)
+  blind.onclick=()=>compare(track,draft,previewSeconds())
+  function edit(r:Region) {
+    draft=r
+    if (!details() && !newCopy(false)) return false
+    const limit=details().selection.limit
+    details().selection={a:r.a,b:r.b,fade:r.fade,...(limit?{limit}:{})}
+    details().rate=track.data.sampleRate
+    staged=false
+    return true
+  }
   return {
     open(song:Track,auto:Region,manual?:Region) {
+      staged=false
       track=song;automatic=auto;draft=manual??auto
       book=profile(track.key)
       current=manual?book.presets.findIndex(s=>s.name===book.selected):-1
       repaint()
     },
-    edit(r:Region) {
-      draft=r
-      if (!details() && !newCopy(false)) return
-      const limit=details().selection.limit
-      details().selection={a:r.a,b:r.b,fade:r.fade,...(limit?{limit}:{})}
-      details().rate=track.data.sampleRate
-    },
+    edit,
+    // Auditioning and blind comparison only replace the scratch selection.
+    // A reset or a preset switch must leave the previously selected entry intact.
+    candidate(r:Region) { draft=r; staged=true },
     // A late result updates the automatic option, never the in-progress book.
     updateAutomatic(next:Region) {
       automatic=next
-      if (current<0) draft=next
+      if (current<0 && !staged) draft=next
     },
-    automatic() { current=-1; draft=automatic;repaint() },
+    automatic() { staged=false; current=-1; draft=automatic;repaint() },
     save():Profile|undefined {
-      if (!rename()||!saveCount()) return
+      if (!rename()||!saveCount()||(staged&&!edit(draft))) return
       book.selected=details()?.name??''
       return book
     }
@@ -145,8 +156,8 @@ function blindSession(transport:Transport,unlock:()=>Promise<boolean>) {
     <div class="toolsFoot"><button class="button" id="again">重新随机</button><button id="reveal" class="button red">记录并揭晓</button></div></div>`
   document.body.append(box)
   button('leaveBlind').append(icon('close'))
-  let original=1,heard=new Set<number>(),song:Track,chosen:Region
-  const issues=['断句','漏拍','双重人声','音量突变']
+  let original=1,heard=new Set<number>(),song:Track,chosen:Region,windowTime:PreviewTime
+  const issues=['断句','漏拍','接错乐句','双重人声','音量突变']
   function showHistory() {
     const container=byId('blindHistory').querySelector('div')!
     container.replaceChildren()
@@ -185,7 +196,7 @@ function blindSession(transport:Transport,unlock:()=>Promise<boolean>) {
         if (!await unlock() || !box.open) return
         heard.add(i)
         button('reveal').disabled=heard.size!==2
-        transport.preview(original===i?region(0,song.data.length,song.data,0):chosen)
+        transport.preview(original===i?region(0,song.data.length,song.data,0):chosen,windowTime.after,windowTime.before)
       }
     }
   }
@@ -211,5 +222,9 @@ function blindSession(transport:Transport,unlock:()=>Promise<boolean>) {
   button('backToSong').onclick=()=>transport.stopPreview()
   button('leaveBlind').onclick=()=>box.close()
   box.onclose=()=>transport.stopPreview()
-  return (s:Track,r:Region)=>{song=s;chosen=r;reset();box.showModal()}
+  return (s:Track,r:Region,seconds:PreviewTime)=>{
+    song=s;chosen=r;windowTime=seconds
+    reset()
+    box.showModal()
+  }
 }

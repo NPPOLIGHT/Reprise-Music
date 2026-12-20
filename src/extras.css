@@ -5,8 +5,8 @@
 #looks #schedule input[type=time] {font-size:14px;padding:5px;width:45%}
 #looks #schedule select {min-width:76px;width:32%}
 #looks:has(#autoTheme:checked) #theme {opacity:.6}
-#looks[open] {overflow:auto;max-height:calc(100dvh - 100px)}
-#looks[open] .dialogTitle {margin-bottom:12px}
+#looks:is([open],[data-sheet]) {overflow:auto;max-height:calc(100dvh - 100px)}
+#looks:is([open],[data-sheet]) .dialogTitle {margin-bottom:12px}
 #landscape {opacity:var(--scenery,1)}
 #starlight {filter:opacity(var(--scenery,1))}
 html[data-theme=prism] body #landscape {opacity:calc(var(--scenery,1)*var(--dust,.78))}
@@ -67,7 +67,7 @@ html[data-power=low][data-theme=classic] #detail {background:#29323c}
   #shiftControls label {grid-row:1;grid-column:1/-1;justify-self:center}
   #statsPanel .dateRange input {font-size:12px;padding:4px 2px}
   #statsPanel .toolsFoot .button {font-size:13px;padding:0 9px}
-  #looks[open] {max-height:92dvh}
+  #looks:is([open],[data-sheet]) {max-height:92dvh}
   #lyricsPanel #lyricSource {font-size:13px;word-break:break-word}
   [data-theme=night] .record {width:min(80vw,calc(100dvh - 457px),411px)}
 }
@@ -79,7 +79,7 @@ html[data-power=low][data-theme=classic] #detail {background:#29323c}
   #custom .actions .button {padding:0 4px;font-size:12px}
 }
 
-.toolbox[open] input[type=range].range {
+.toolbox:is([open],[data-sheet]) input[type=range].range {
   appearance:none;min-height:25px;height:25px;padding:0;border:0;
   background:linear-gradient(to right,var(--red) var(--level),var(--rail,#8884) var(--level)) center/100% 4px no-repeat;
 }

@@ -14,7 +14,8 @@ using Microsoft.Web.WebView2.WinForms;
 
 [assembly: AssemblyTitle("余韵")]
 [assembly: AssemblyProduct("余韵 Reprise")]
-[assembly: AssemblyVersion("0.2.7.0")]
+[assembly: AssemblyVersion("1.0.0.20")]
+[assembly: AssemblyInformationalVersion("1.0.0")]
 
 namespace Reprise
 {

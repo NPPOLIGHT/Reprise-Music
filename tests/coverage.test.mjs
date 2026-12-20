@@ -19,15 +19,22 @@ function recording(sr,dim=false) {
   return y
 }
 
-test('a short final pickup can close a two-verse loop without dropping the intro on first play',()=>{
+test('a pickup with a different ending remains auditionable but cannot take over automatic playback',()=>{
   for(const sr of [8000,44100,48000]) {
     const y=recording(sr)
     const matches=search(reduce([y],sr))
     assert.ok(matches.length<=14)
     for(const candidates of [matches.slice(0,3),matches]) {
       const choices=refine(candidates,[y],sr)
-      const selected=choices[0]
-      assert.ok(selected.strong)
+      const strict=choices[0]
+      assert.equal(strict.tier,'strict')
+      assert.equal(strict.method,'wave')
+      assert.equal(strict.b-strict.a,33*sr)
+      const selected=choices.find(p=>p.method==='pickup')
+      assert.ok(selected)
+      assert.equal(selected.strong,false)
+      assert.equal(selected.continuation,'diverges')
+      assert.ok(!['strict','natural'].includes(selected.tier))
       assert.equal(selected.b-selected.a,66*sr)
       assert.ok(selected.a>=10*sr && selected.b<78*sr)
       assert.ok(choices.some(c=>c.strong && c.b-c.a===33*sr))

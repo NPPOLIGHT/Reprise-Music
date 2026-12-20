@@ -53,7 +53,6 @@ public final class CarBrowser extends MediaBrowserService {
         if(ROOT.equals(parent)) {
             rows.add(item("local","本地音乐","余韵",false));
             rows.add(item("likes","我喜欢的音乐","余韵",false));
-            rows.add(item("demo","循环试听集","余韵",false));
         } else {
             String[] args=parent.split("/");
             boolean page=args.length==2 && args[1].matches("[0-9]{1,6}");
@@ -73,7 +72,7 @@ public final class CarBrowser extends MediaBrowserService {
     }
     void changed(){
         notifyChildrenChanged(ROOT);
-        for(String id:new String[]{"local","likes","demo"})notifyChildrenChanged(id);
+        for(String id:new String[]{"local","likes"})notifyChildrenChanged(id);
     }
     @Override public void onDestroy(){
         host.browser=null;

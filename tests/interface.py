@@ -2,6 +2,7 @@
 from pathlib import Path
 import json
 import sys
+from local_fixture import main_menu
 import wave
 import io
 from playwright.sync_api import sync_playwright,expect
@@ -53,18 +54,24 @@ def run(b,mobile):
         expect(sel(key)).to_have_value(value)
         expect(sel('choicePopup')).to_have_count(0)
     def tools(key):
-        click('moreTools');click(key)
+        main_menu(p);click(key)
 
     click(p.locator(('.tabs' if mobile else 'aside')+' [data-view=local]'))
     palette=set()
     for theme in ('night','classic','paper','lines','prism'):
-        click('appearance');choose('theme',theme);back()
+        tools('appearance');choose('theme',theme);back()
         expect(p.locator('html')).to_have_attribute('data-theme',theme)
         a=sel('emptyAdd').bounding_box();d=sel('addFolder').bounding_box()
         assert all(abs(a[k]-d[k])<.75 for k in ['y','height','width']),(theme,a,d)
         assert a['x']+a['width']<d['x'] and d['x']+d['width']<=p.viewport_size['width']
         assert sel('emptyAdd').locator('svg').bounding_box()['width']<=19
         assert sel('addFolder').locator('svg').bounding_box()['width']<=19
+    # Keep a malformed NCM in the catalog without queuing it.
+    sel('files').set_input_files([{'name':'External - Sample.ncm','mimeType':'application/octet-stream',
+        'buffer':b'placeholder'},fixture('Original',1),fixture('Second',2)])
+    expect(sel('title')).to_have_text('Original',timeout=14000)
+    for theme in ('night','classic','paper','lines','prism'):
+        tools('appearance');choose('theme',theme);back()
         if mobile:click('expand')
         choose('mode','shuffle')
         menu=popup('mode')
@@ -92,15 +99,23 @@ def run(b,mobile):
         choose('mode','list')
         if mobile:click('collapse')
         tools('showEffects')
-        choose('gainMode','album')
+        expect(sel('normalize')).not_to_be_checked()
+        click('normalize')
+        expect(sel('normalize')).to_be_checked()
+        click('normalize')
+        click(p.locator('#outputsList button[data-current=true]'))
+        expect(sel('gainMode')).to_have_count(0)
+        expect(p.locator('.eqFields input')).to_have_count(10)
+        click('backOutputs')
         level=sel('level')
+        expect(level).to_be_visible()
         palette.add(level.evaluate("e=>getComputedStyle(e).getPropertyValue('--track-paint')"))
         bar=level.bounding_box()
         x=bar['x']+.37*bar['width'];y=bar['y']+bar['height']/2
         if mobile:p.touchscreen.tap(x,y)
         else:p.mouse.click(x,y)
         saved=level.input_value()
-        assert 33<=int(saved)<=41
+        assert level.get_attribute("max")=="100" and 33<=int(saved)<=41
         expect(sel('volume')).to_have_value(saved)
         expect(sel('loudness')).to_have_text(saved+'%')
         back()
@@ -130,11 +145,7 @@ def run(b,mobile):
     click('cancel')
     if mobile:click('collapse')
     tools('showTimer');choose('endAction','pause');back()
-    tools('showStats');choose('period','range');choose('rankBy','artist');back()
-    # Keep a malformed NCM in the catalog without queuing it.
-    sel('files').set_input_files([{'name':'External - Sample.ncm','mimeType':'application/octet-stream',
-        'buffer':b'placeholder'},fixture('Original',1),fixture('Second',2)])
-    expect(sel('title')).to_have_text('Original',timeout=14000)
+    tools('stats');choose('period','range');choose('rankBy','artist');back()
     expect(sel('summary')).to_contain_text('3 首歌曲')
     expect(p.locator('.external .formatTag')).to_have_text('NCM')
     click(p.locator('#songs .external .songButton'))

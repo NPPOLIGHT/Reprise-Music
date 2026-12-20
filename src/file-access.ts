@@ -49,7 +49,6 @@ export async function readRange(e:Entry,start:number,end:number,signal?:AbortSig
     return bytes
   }
   const id=sourceId(e)
-  const result=new Uint8Array(end-start)
   const part=async(pos:number,signal:AbortSignal)=>{
     const count=Math.min(BLOCK,end-pos)
     const bytes=await windowsPart(id,pos,count,signal)
@@ -61,6 +60,14 @@ export async function readRange(e:Entry,start:number,end:number,signal?:AbortSig
     if (chunk.length!==count) throw new Error('音频已变化，刷新曲库后再播放。')
     return chunk
   }
+  // A single bridge response already owns its ArrayBuffer. Do not allocate
+  // and copy another buffer for each header window or streamed audio block.
+  if(end>start && end-start<=BLOCK) {
+    const bytes=await boundedRead(signal,s=>part(start,s))
+    signal?.throwIfAborted()
+    return bytes
+  }
+  const result=new Uint8Array(end-start)
   // Small bounded batches reduce WebView2 round trips on FLAC seeks. SAF
   // providers can be sequential streams, so do not fan out reads on Android.
   const batch=location.origin==='https://reprise.invalid'?3:1

@@ -1,8 +1,9 @@
-"""Check touch targets in the five mobile layouts using the bundled demo."""
+"""Check touch targets in the five mobile layouts using local test recordings."""
 from pathlib import Path
 import json
 import sys
 from playwright.sync_api import sync_playwright
+from local_fixture import seed
 
 ROOT=Path(__file__).resolve().parents[1]
 version=json.loads((ROOT/'package.json').read_text('utf8'))['version']
@@ -15,6 +16,7 @@ with sync_playwright() as pw:
     p.on('pageerror',lambda e:errors.append(str(e)))
     p.set_default_timeout(6000)
     p.goto(page.resolve().as_uri())
+    seed(p)
     p.locator('#dock[aria-busy=false]').wait_for()
     def target(selector,count=1):
         boxes=p.locator(selector).evaluate_all("""nodes=>nodes.map(el=>{
@@ -32,7 +34,7 @@ with sync_playwright() as pw:
         p.wait_for_timeout(80)
         assert 300<int(p.locator('#progress').input_value())<445,theme
         p.locator('#expand').tap()
-        target('#currentLine')
+        assert p.locator('#currentLine').is_hidden(),theme
         target('#infinite')
         target('#progress')
         p.locator('#customize').tap()
@@ -43,8 +45,10 @@ with sync_playwright() as pw:
           .every(e=>e.scrollWidth<=e.clientWidth+1)"""),theme
         p.locator('#cancel').tap()
         p.locator('#collapse').tap()
+        # The compact timeline becomes a target after the dismissal animation.
+        p.locator('#detail').wait_for(state='hidden')
     # Simulate the visibility signal delivered by a backgrounded WebView.
-    phase=lambda:p.locator('#play').evaluate("el=>getComputedStyle(el).getPropertyValue('--prism-angle')")
+    phase=lambda:p.locator('#play').evaluate("el=>el.querySelector('.rimWindow>i')?.getAnimations()[0]?.currentTime??0")
     p.wait_for_timeout(300)
     p.evaluate("""()=>{Object.defineProperty(document,'hidden',{value:true,configurable:true})
         document.dispatchEvent(new Event('visibilitychange'))}""")

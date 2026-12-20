@@ -46,6 +46,13 @@ export function sleepTimer(ctx:AudioContext,transport:Transport,notify:()=>void,
   const gate=transport.sleepGain.gain
   const remaining=()=>alarm?alarm.deadline-Date.now():0
   const deadline=()=>finishing?0:alarm?.deadline??0
+  // AudioContext is suspended during direct output. The Android service
+  // still owns the wall-clock deadline and the track follows the same fade.
+  transport.directEnvelope=()=>{
+    if(!alarm || finishing || alarm.action==='outro')return 1
+    const left=remaining()
+    return left<=0?0:envelope(left,alarm.action==='fade').level
+  }
   function showStatus() {
     const info=finishing?'本轮播放结束后停止':alarm?'还剩 '+clockText(remaining()):'当前没有定时'
     byId('timerStatus').textContent=info

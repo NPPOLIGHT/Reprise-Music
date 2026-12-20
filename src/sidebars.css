@@ -1,0 +1,286 @@
+/* The three surfaces share a viewport. Persistent rails reserve real space;
+   temporary drawers cover the surface without reflowing a playing song. */
+body.railLayout {
+  --rail-left:clamp(222px,17.5vw,256px);
+  --rail-right:clamp(258px,21vw,312px);
+  --rail-start:0px;--rail-end:0px;
+  --rail-fill:#f8f9fcf5;--rail-head:#f8f9fc;--rail-tile:#fff;
+  --rail-radius:11px;--rail-active:#ffe7ea;
+}
+html[data-theme=prism] .railLayout {
+  --rail-fill:#0c0d11dc;--rail-head:#0e0f13;--rail-tile:#ffffff08;
+  --rail-active:#72e7fb12
+}
+html[data-theme=night] .railLayout {
+  --rail-fill:#0e1b25ed;--rail-head:#10202b;--rail-tile:#b1ffec0a;
+  --rail-active:#79eaca19
+}
+html[data-theme=paper] .railLayout {
+  --rail-fill:#f8f3e9ef;--rail-head:#f8f3e9;--rail-tile:#fffaf0;
+  --rail-active:#bd4b2612;--rail-radius:5px
+}
+html[data-theme=lines] .railLayout {
+  --rail-fill:#fdfdfbf5;--rail-head:#fdfdfb;--rail-tile:transparent;
+  --rail-active:#181a1909;--rail-radius:0px
+}
+.railLayout.leftOpen:not(.overlayRails) {--rail-start:var(--rail-left)}
+.railLayout.rightOpen:not(.overlayRails,.overlayRight) {--rail-end:var(--rail-right)}
+body.railLayout #library {
+  display:flex;flex-direction:column;min-width:0;
+  margin-inline:var(--rail-start) var(--rail-end)
+}
+body.railLayout #library main {flex:1;min-height:0;min-width:0;width:100%}
+body.railLayout.leftOpen:not(.overlayRails) #library main,
+body.railLayout.rightOpen:not(.overlayRight) #library main {
+  --pad:clamp(22px,2.2vw,42px)
+}
+body.railLayout #railShade {
+  position:fixed;inset:0;z-index:11;width:100%;height:100%;
+  border:0;border-radius:0;background:#03060b78;transform:none;touch-action:none;
+  display:block;opacity:1;visibility:visible;transition:none
+}
+/* The dimmer stays on its own opacity track. Never fade or filter the
+   underlying record, and don't tear the shade down on the close frame. */
+body.railLayout #railShade[hidden] {
+  display:block!important;pointer-events:none;visibility:hidden;opacity:0
+}
+body.railLayout :is(aside,#contextRail) {
+  position:fixed;top:0;bottom:var(--dock);z-index:5;height:auto;min-height:0;
+  display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;
+  padding:0 14px 18px;background:var(--rail-fill);color:var(--ink);
+  overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;
+  scrollbar-width:thin;scrollbar-color:var(--line) transparent;
+  scroll-padding-top:80px
+}
+body.railLayout #library>aside,body.railLayout>aside {
+  left:0;width:var(--rail-left);border:0;border-right:1px solid var(--line);
+  padding-left:14px;padding-right:14px
+}
+html[data-frame][data-theme=paper] body.railLayout #library>aside {padding-right:14px}
+html body.railLayout #library>aside {height:auto}
+body.railLayout #contextRail {
+  right:0;width:var(--rail-right);border-left:1px solid var(--line);
+  padding-inline:17px
+}
+body.railLayout.overlayRails :is(#library>aside,aside),
+body.railLayout:is(.overlayRails,.overlayRight) #contextRail {
+  z-index:12;bottom:0;width:min(334px,90vw);background:var(--rail-head);
+  box-shadow:0 8px 40px #04070d42;padding-top:env(safe-area-inset-top);
+  padding-bottom:max(24px,env(safe-area-inset-bottom))
+}
+body.railLayout.overlayRails :is(#library>aside,aside) {
+  border-radius:0 calc(var(--rail-radius)*1.7) calc(var(--rail-radius)*1.7) 0;
+  padding-left:max(14px,env(safe-area-inset-left))
+}
+body.railLayout:is(.overlayRails,.overlayRight) #contextRail {
+  border-radius:calc(var(--rail-radius)*1.7) 0 0 calc(var(--rail-radius)*1.7);
+  padding-right:max(17px,env(safe-area-inset-right))
+}
+/* Both pinned and temporary rails keep their box through the last exit
+   frame. Delay visibility only on dismissal, including rapid reversals. */
+body.railLayout :is(#leftRail,#contextRail) {
+  transform:translate3d(0,0,0);contain:layout paint;touch-action:pan-y pinch-zoom
+}
+body.railLayout:not(.leftOpen) #leftRail {
+  transform:translate3d(calc(-100% - 48px),0,0);pointer-events:none;visibility:hidden
+}
+body.railLayout:not(.rightOpen) #contextRail {
+  transform:translate3d(calc(100% + 48px),0,0);pointer-events:none;visibility:hidden
+}
+@media(max-width:745px){
+  /* Reserve horizontal pans without changing the independently scrollable
+     playlist strip. The library keeps native vertical inertia and zoom. */
+  #library main:not(:has(#batch:not([hidden]),#albumBack:not([hidden])))>:is(.collection,.tabs,.table) {touch-action:pan-y pinch-zoom}
+}
+@media(prefers-reduced-motion:no-preference){
+  html:not([data-power=low],[data-motion="0"]) body.railLayout:not(.resetRails,.pullingRail) {
+    --rail-ease:cubic-bezier(.2,.72,.25,1)
+  }
+  html:not([data-power=low],[data-motion="0"]) body.railLayout:not(.resetRails,.pullingRail) #railShade {
+    transition:opacity .2s ease,visibility .2s
+  }
+  html:not([data-power=low],[data-motion="0"]) body.railLayout:not(.resetRails,.pullingRail) :is(#leftRail,#contextRail) {
+    transition:transform .22s var(--rail-ease),visibility 0s
+  }
+  html:not([data-power=low],[data-motion="0"]) body.railLayout:not(.leftOpen,.resetRails,.pullingRail) #leftRail,
+  html:not([data-power=low],[data-motion="0"]) body.railLayout:not(.rightOpen,.resetRails,.pullingRail) #contextRail {
+    transition-delay:0s,.22s
+  }
+  html:not([data-power=low],[data-motion="0"]) body.railLayout:not(.resetRails,.overlayRails) #library {
+    transition:margin-left .22s var(--rail-ease),margin-right .22s var(--rail-ease)
+  }
+}
+
+/* Keep the rail headers usable when commands or playlists overflow. */
+body.railLayout #leftRail #railLeftHead,body.railLayout #railRightHead {
+  position:sticky;top:0;z-index:3;flex:none;display:flex;align-items:center;
+  flex-direction:row;justify-content:flex-start;gap:7px;
+  height:72px;padding:0 12px 0 18px;margin:0 -14px 10px;
+  background:var(--rail-head);border-bottom:1px solid var(--line)
+}
+body.railLayout #railRightHead {margin-inline:-17px;padding-inline:18px 12px}
+body.railLayout #railLeftHead>b {display:block;font-size:20px;letter-spacing:.06em}
+body.railLayout #railLeftHead>small {display:block;font-size:9px;letter-spacing:.1em}
+body.railLayout #railLeftHead>svg {width:30px;height:30px}
+body.railLayout #railRightHead h2 {
+  min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:17px
+}
+body.railLayout :is(#closeLeft,#closeRight) {
+  display:flex;flex:none;align-items:center;justify-content:center;
+  margin-left:auto;width:36px;height:36px;color:var(--tone);border-radius:var(--rail-radius)
+}
+body.railLayout :is(#closeLeft,#closeRight) svg {
+  width:18px;height:18px;background:none;border:0;transform:none;padding:0;color:inherit
+}
+body.railLayout :is(#closeLeft,#closeRight):hover {background:var(--control);color:var(--ink)}
+body.railLayout #globalActions {
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;flex:none;
+  padding:4px 0 12px
+}
+body.railLayout #globalActions button {
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  width:100%;height:65px;min-height:0;gap:8px;padding:0;
+  color:var(--ink);font-size:12px;background:var(--rail-tile);
+  border:1px solid var(--line);border-radius:var(--rail-radius)
+}
+@media(min-width:746px) and (max-width:1320px) {
+  body.railLayout:not(.overlayRails) #globalActions button {font-size:11px}
+}
+body.railLayout #globalActions button svg {width:21px;height:21px;color:var(--red)}
+body.railLayout #leftRail nav {flex:none;display:block;margin:0;padding:0}
+body.railLayout #leftRail nav>button {height:42px;margin:0;gap:11px;font-size:14px}
+body.railLayout #leftRail :is(#firstPlaylist,#drawerFirst) {flex-direction:row;justify-content:center;gap:6px;color:var(--tone)}
+body.railLayout aside nav>small,
+body.railLayout #mainMenu h3,body.railLayout #railContent h3 {
+  display:block;font-weight:500;letter-spacing:.05em;
+  color:var(--tone);font-size:12px;padding:0;margin:14px 9px 8px
+}
+body.railLayout aside nav>button,body.railLayout #mainMenu .mainGroup button,
+body.railLayout #railContent .actionsGrid button {
+  position:relative;display:flex;align-items:center;justify-content:flex-start;
+  flex-direction:row;gap:11px;width:100%;min-width:0;
+  height:42px;min-height:42px;margin:0;padding:0 11px;font-size:14px;
+  font-weight:400;letter-spacing:0;
+  border:0;border-radius:var(--rail-radius);background:none;
+  box-shadow:none;color:var(--ink);backdrop-filter:none
+}
+body.railLayout aside nav>button svg,body.railLayout #mainMenu .mainGroup button svg,
+body.railLayout #railContent .actionsGrid button svg {
+  display:block;width:18px;height:18px;color:var(--tone)
+}
+body.railLayout #mainMenu {display:block;flex:none;margin-top:14px;border-top:1px solid var(--line)}
+body.railLayout #mainMenu .mainGroup {display:grid;gap:2px}
+body.railLayout #mainMenu .versionLabel {font-size:12px;color:var(--tone);padding-block:14px}
+body.railLayout #railContent {display:flex;flex-direction:column;flex:none;gap:10px;min-width:0}
+body.railLayout #railContent h3 {margin:7px 3px 0}
+body.railLayout #railContent .actionsGrid {display:grid;grid-template-columns:minmax(0,1fr);gap:3px}
+body.railLayout #railContent .actionsGrid button {background:var(--rail-tile);height:44px}
+body.railLayout #railContent .actionsGrid button::before,
+body.railLayout #railContent .actionsGrid button::after {content:none}
+body.railLayout #railContent .actionsGrid button svg {color:var(--red)}
+body.railLayout #railContent p {font-size:13px;overflow-wrap:anywhere}
+body.railLayout #railContent #songInfoTitle {
+  font-size:18px;font-weight:650;color:var(--ink);overflow-wrap:anywhere;letter-spacing:0
+}
+body.railLayout #songHistory {
+  grid-template-columns:minmax(0,1.4fr) repeat(2,minmax(0,1fr));padding:12px 9px;
+  gap:6px;border:1px solid var(--line);border-radius:var(--rail-radius);
+  font-variant-numeric:tabular-nums;overflow-wrap:anywhere
+}
+body.railLayout aside nav>button.active,
+body.railLayout :is(#railContent .actionsGrid button,#mainMenu .mainGroup button,#globalActions button):is(:hover,:focus-visible),
+body.railLayout aside nav>button:is(:hover,:focus-visible) {
+  color:var(--red);background:var(--rail-active)
+}
+body.railLayout aside nav>button.active {font-weight:650}
+body.railLayout aside nav>button.active svg {color:var(--red)}
+html[data-theme=lines] body.railLayout aside nav>button.active {border-left:2px solid var(--ink)}
+body.railLayout #leftRail #drawerPlaylists>div:first-child {padding-inline:5px}
+body.railLayout #leftRail #drawerPlaylists #navLists {display:flex;align-items:center;gap:3px}
+body.railLayout #leftRail #drawerPlaylists #drawerRows {margin-top:6px}
+body.railLayout #leftRail :is(#playlistGroup,#drawerPlaylists) {margin:16px 0 0;padding:0;display:block;border:0}
+body.railLayout #leftRail :is(#playlistGroup,#drawerPlaylists)>div:first-child {display:flex;flex-wrap:nowrap;gap:2px}
+body.railLayout #leftRail :is(#playlistGroup,#drawerPlaylists) #navLists {flex:1;justify-content:flex-start;width:auto}
+body.railLayout aside :is(#playlistGroup,#drawerPlaylists) .icon {width:32px;flex:none;justify-content:center}
+body.railLayout aside :is(#playlistGroup,#drawerPlaylists) button {padding:0 4px;height:35px;margin:0;font-size:13px}
+body.railLayout aside :is(#playlistGroup,#drawerPlaylists) button svg {display:block;width:16px;height:16px}
+body.railLayout aside :is(#playlistGroup,#drawerPlaylists) :is(#playlistRows,#drawerRows) {display:grid;gap:4px;overflow:visible;grid-template-columns:minmax(0,1fr)}
+body.railLayout #leftRail :is(#playlistRows,#drawerRows) button.playlistRow {
+  display:flex;flex-direction:row;justify-content:flex-start;height:55px;width:100%;
+  min-width:0;max-width:none;gap:9px;text-align:left;padding:5px 8px;
+  font-size:13px;color:var(--ink);border-radius:var(--rail-radius)
+}
+body.railLayout aside :is(#playlistRows,#drawerRows) .playlistRow img {width:34px;height:34px}
+
+/* The left opener shares the mobile toolbar with search and the current-list menu. */
+body.railLayout #library main>.toolbar #toggleLeft {
+  display:flex;order:-1;width:38px;height:40px;padding:0;margin:0 0 0 -4px;
+  gap:0;flex:none;align-items:center;justify-content:center
+}
+body.railLayout #toggleLeft :is(b,small),
+body.railLayout.leftOpen:not(.overlayRails) #library main>.toolbar #toggleLeft {display:none}
+body.railLayout #toggleLeft svg {width:30px;height:30px}
+body.railLayout #detail #detailLeft,body.railLayout #detail #collapse {
+  position:absolute;top:24px;z-index:3;height:38px;width:38px;color:inherit
+}
+body.railLayout #detail #detailLeft {left:20px}
+body.railLayout #detail #detailLeft svg {width:27px;height:27px;transform:rotate(-15deg);color:var(--red)}
+body.railLayout #detail #collapse {left:66px}
+html[data-frame] body.railLayout #detail :is(#detailLeft,#collapse) {top:calc((var(--caption-height) - 38px)/2)}
+html[data-frame] body.railLayout #detailDrag {left:108px}
+html[data-frame] body.railLayout.rightOpen:not(.overlayRight,.overlayRails) #windowActions {height:44px}
+html[data-frame] body.railLayout.rightOpen:not(.overlayRight,.overlayRails) #contextRail {scroll-padding-top:100px}
+html[data-frame] body.railLayout.rightOpen:not(.overlayRight,.overlayRails) #railRightHead {height:98px;padding-top:44px}
+html[data-frame] body.railLayout.rightOpen:not(.overlayRight,.overlayRails) #library main>.toolbar {padding-right:var(--pad)}
+html[data-frame][data-theme=paper] body.railLayout:not(.rightOpen) #library main>.toolbar {padding-right:calc(var(--caption-space) - var(--pad))}
+@media(max-width:745px) {
+  body.railLayout #library main .tabs {gap:2px}
+  body.railLayout #library main .tabs button {flex:none;padding-inline:0;white-space:nowrap}
+  body.railLayout #detail #detailLeft {left:12px;top:23px}
+  body.railLayout #detail #collapse {left:52px;top:23px}
+  html:not([data-theme=night]) body.railLayout #detail .detailInfo {
+    max-width:calc(100vw - 154px);margin-left:40px
+  }
+}
+/* Paper's original one-row header cannot also fit playlist controls between
+   the rails. Give search its own row and preserve the artwork grid below. */
+@media(min-width:746px) {
+  html[data-theme=paper] body.railLayout #library:not(.albumView) main {
+    padding-top:0;grid-template-rows:auto auto minmax(0,1fr);row-gap:14px
+  }
+  html[data-theme=paper] body.railLayout #library:not(.albumView) .toolbar {
+    grid-area:1/1/2/-1;height:var(--caption-height,65px);justify-content:flex-start
+  }
+  html[data-theme=paper] body.railLayout #library .toolbar .quick {margin-left:auto}
+  html[data-theme=paper] body.railLayout #library:not(.albumView) .collection {grid-area:2/1/3/-1}
+  html[data-theme=paper] body.railLayout #library:not(.albumView) .about {flex:1;min-width:0;gap:10px}
+  html[data-theme=paper] body.railLayout #library:not(.albumView) :is(#playlistActions,#playAll) {flex:none}
+  html[data-theme=paper] body.railLayout #library:not(.albumView) main>:is(#batch,.table) {grid-area:3/1/4/-1}
+  html[data-theme=night] body.railLayout #library #playlistActions {grid-column:1/-1;margin:6px 0 0}
+  html:not([data-theme=night],[data-theme=paper]) body.railLayout #library.playlistView .about {
+    flex:1;min-width:0
+  }
+}
+@media(min-width:746px) and (max-width:990px) {
+  html[data-theme=night] body.railLayout.leftOpen #library .th,
+  html[data-theme=night] body.railLayout.leftOpen #library #songs .song {
+    grid-template-columns:23px minmax(0,1fr) 28px 28px;padding:0 7px;gap:5px
+  }
+  html[data-theme=night] body.railLayout.leftOpen #library :is(.th,.song) .pcTime {display:none}
+}
+@media(min-width:746px) and (max-width:1360px) {
+  body.railLayout.leftOpen.rightOpen:not(.overlayRight,.overlayRails) #library .collection {gap:22px}
+  body.railLayout.leftOpen.rightOpen:not(.overlayRight,.overlayRails) #library .collection .sleeve {max-width:146px}
+  body.railLayout.leftOpen.rightOpen:not(.overlayRight,.overlayRails) #library .collection .soundField {max-width:33%}
+  body.railLayout.leftOpen.rightOpen:not(.overlayRight,.overlayRails) #library.playlistView .soundField {display:none}
+  html[data-theme=night] body.railLayout #library main {column-gap:22px;grid-template-columns:minmax(185px,32%) minmax(0,1fr)}
+  html[data-theme=night] body.railLayout #library .about {grid-template-columns:minmax(0,1fr) auto}
+  html[data-theme=paper] body.railLayout.leftOpen.rightOpen:not(.overlayRight,.overlayRails) #library:not(.albumView) #songs {column-gap:18px}
+}
+@media(min-width:746px) and (max-height:570px) {
+  html[data-theme=paper] body.railLayout #library:not(.albumView) main {row-gap:5px}
+  html[data-theme=paper] body.railLayout #library:not(.albumView) .toolbar {height:52px}
+}
+@media(max-height:570px) {
+  body.railLayout #leftRail #railLeftHead,body.railLayout #railRightHead {height:52px;margin-bottom:4px}
+}

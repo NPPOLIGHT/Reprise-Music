@@ -1,0 +1,20 @@
+[package]
+name = "reprise-av3a"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[lib]
+path = "decoder.rs"
+crate-type = ["cdylib"]
+
+[dependencies]
+avs3a = { path = "../../.cache/avs3a-wasm-c3dee09e" }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
+panic = "abort"

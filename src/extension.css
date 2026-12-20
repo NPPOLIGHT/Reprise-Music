@@ -100,7 +100,7 @@
 #custom .bottom {position:sticky;bottom:-26px;background:var(--panel);z-index:6;padding:12px 0 16px;margin:12px 0 -16px}
 [data-theme=prism] #custom .bottom {background:#101012}
 #custom {scrollbar-width:thin}
-@media(max-height:790px) and (min-width:701px){
+@media(max-height:850px) and (min-width:701px){
  #custom {padding:12px 26px 16px}
  .editing {margin:7px 0}
  .recipe {margin:8px 0;padding:7px 0}
@@ -108,6 +108,9 @@
  .editor {margin-top:10px;padding-top:12px}
  #custom .fields {margin-top:12px;row-gap:8px}
  #custom .bottom {bottom:-16px}
+}
+@media(max-height:700px) and (min-width:701px){
+ #custom .bottom {position:static}
 }
 @media(max-width:700px) {
  .recipe {flex-wrap:wrap;gap:5px;font-size:12px}
@@ -124,3 +127,77 @@
  #custom .editing {margin-top:9px}
  #custom .editor {padding-top:12px;margin-top:10px}
 }
+
+/* Keep the count actionable even in compact layouts that hide the summary. */
+#library .about #summary.hasUnsupported {display:flex;align-items:flex-start;flex-direction:column;gap:4px;line-height:1.5}
+#summary .unsupportedLink,#manageLists .unsupportedLink {
+  min-height:34px;max-width:100%;gap:3px;padding:2px 7px;font:600 13px/1.4 var(--body);
+  white-space:normal;letter-spacing:0;border-radius:7px;text-align:left;
+  color:var(--red);border:1px solid var(--line);background:var(--control);
+  color:color-mix(in srgb,var(--red) 76%,var(--ink));
+  border-color:color-mix(in srgb,var(--red) 30%,transparent);
+  background:color-mix(in srgb,var(--red) 7%,transparent)
+}
+#summary .unsupportedLink:hover,#manageLists .unsupportedLink:hover {background:color-mix(in srgb,var(--red) 14%,transparent)}
+.unsupportedLink svg {width:16px;height:16px}
+#manageLists .playlistInfo {min-width:0;flex:1}
+#manageLists .playlistInfo .playlistName {width:100%;margin-bottom:5px}
+#unsupportedTracks {width:min(525px,94vw)}
+#unsupportedTracks .dialogTitle {margin-bottom:8px}
+#unsupportedRows {list-style:none;margin:0;padding:0;max-height:65dvh;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+#unsupportedRows li {border-top:1px solid var(--line);padding:14px 4px;overflow-wrap:anywhere;line-height:1.55}
+#unsupportedRows h3 {color:var(--ink);font-size:16px}
+#unsupportedRows dl {display:grid;grid-template-columns:auto minmax(0,1fr);gap:5px 13px;margin:8px 0 0;font-size:13px}
+#unsupportedRows dt {color:var(--tone)}
+#unsupportedRows dd {margin:0;white-space:pre-wrap;user-select:text}
+@media(max-width:745px) {
+  #summary .unsupportedLink,#manageLists .unsupportedLink {min-height:40px}
+  #library .collection .about #summary.hasUnsupported {margin:4px 0 9px}
+  #unsupportedTracks .dialogTitle button {width:40px;height:40px}
+}
+@media(min-width:746px) {
+  [data-theme=paper] #library:not(.albumView) .about:has(.hasUnsupported) {
+    display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 10px
+  }
+  [data-theme=paper] #library:not(.albumView) .about #summary.hasUnsupported {margin:0;font-size:12px}
+  [data-theme=paper] #library .about .hasUnsupported+#playAll {grid-area:1/2/3/3}
+}
+
+#effects[open] {display:flex}
+#effects:is([open],[data-sheet]) {flex-direction:column;overflow:hidden}
+#effects .dialogTitle {flex:none}
+#effects .panelBody {min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:4px;margin:-4px}
+#effects .panelBody>* {flex:none}
+#effects #normalizeChoice {border-top:1px solid var(--line);padding:4px 0 0}
+#effects #normalizeChoice .check {justify-content:space-between;min-height:44px;font-size:16px;font-weight:600}
+#effects #normalizationStatus:not(:empty) {margin-top:5px;color:var(--red)}
+#effects .dialogTitle {gap:9px}
+#effectsHeading {flex:1}
+#backOutputs {margin-left:-6px}
+#effects .outputHeader {border-top:1px solid var(--line);padding-top:12px;min-height:40px;margin:0}
+#effects #outputSettings {
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  color:var(--red);background:transparent;border:0;box-shadow:none;
+  font-size:13px;font-weight:500;padding:0 4px;min-height:38px
+}
+#effects #outputSettings svg {height:16px;width:16px}
+#effects #outputSettings::before,#effects #outputSettings::after {content:none}
+#outputsList {display:grid;gap:8px;grid-template-columns:minmax(0,1fr)}
+#effects .outputRow {
+  display:flex;gap:10px;align-items:center;text-align:left;min-height:72px;
+  padding:12px;color:var(--ink);border:1px solid var(--line);
+  border-radius:var(--rail-radius,12px);background:var(--control);touch-action:manipulation
+}
+#effects .outputRow:hover,#effects .outputRow:focus-visible {background:var(--rail-active)}
+#effects .outputRow[data-current=true] {border-color:color-mix(in srgb,var(--red) 35%,var(--line))}
+#effects .outputRow>span:first-of-type {flex:1;min-width:0;display:grid;gap:5px}
+#effects .outputRow strong {font-size:15px;font-weight:600;overflow-wrap:anywhere}
+#effects .outputRow small {font-size:12px;color:var(--tone);line-height:1.45;overflow-wrap:anywhere}
+#effects .outputRow svg {flex:none;width:20px;height:20px;color:var(--tone)}
+#effects .outputRow>svg:last-child {transform:rotate(-90deg);width:16px}
+#effects .outputRow[data-current=true]>svg:first-child,#effects #deviceState[data-current=true] {color:var(--red)}
+#effects .outputBadge {color:var(--red);flex:none;font-size:12px;font-weight:500}
+#effects #deviceState,#effects .outputTip {margin:0;line-height:1.5}
+#effects #routeControls select {min-width:0;max-width:60%}
+[data-theme=lines] #effects .outputRow {border-radius:0}
+[data-theme=paper] #effects .outputRow {border-radius:4px}

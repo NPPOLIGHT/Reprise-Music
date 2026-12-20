@@ -50,6 +50,8 @@ function show(s){
   if(!sel) continue;
   sel.value=s;
   doc.documentElement.dataset.theme=s;
+  const picker=doc.getElementById("appearance");
+  if(picker) picker.title="界面风格 · "+sel.selectedOptions[0].label;
  }
 }
 for(const b of choices)b.onclick=()=>show(b.dataset.s);
@@ -57,6 +59,9 @@ for(const f of frames){
  f.onload=()=>{
   show(active);
   const doc=f.contentDocument;
+  // Keep gallery choices local when the player re-reads its settings on tab resume.
+  doc.addEventListener("visibilitychange",()=>{if(!doc.hidden)show(active)});
+  doc.getElementById("theme").addEventListener("change",e=>show(e.target.value));
   const other=frames.find(g=>g!==f)
   f.contentWindow.addEventListener('reprise-meter',event=>{
     const dest=other.contentWindow
@@ -66,7 +71,13 @@ for(const f of frames){
   })
   if(f.id==="phone"){
    const dock=doc.getElementById("dock")
-   const open=()=>{if(dock.getAttribute("aria-busy")==="false"){observer.disconnect();doc.getElementById("expand").click()}}
+   const expand=doc.getElementById("expand")
+   // Empty libraries also report ready. Leave the import controls visible until a track has loaded.
+   const open=()=>{
+    if(dock.getAttribute("aria-busy")!=="false" || expand.closest("[inert]")) return
+    observer.disconnect()
+    expand.click()
+   }
    const observer=new MutationObserver(open);
    observer.observe(dock,{attributes:true,attributeFilter:["aria-busy"]});open()
   }

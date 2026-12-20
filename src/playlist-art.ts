@@ -1,7 +1,6 @@
 import {openDB} from 'idb'
 import {action,sheet} from './dialogs.ts'
 import {fillRange} from './ui.ts'
-import type {Playlist} from './transfer.ts'
 
 type Draft={image:Blob;x:number;y:number;scale:number}
 const db=openDB('reprise-playlist-art',1,{upgrade(d){
@@ -54,8 +53,8 @@ async function prepare(file:File) {
   } finally {source.close()}
 }
 
-export function editCover(list:Playlist,current:HTMLImageElement,save:()=>void) {
-  const {dialog,body,close}=sheet('coverEditor','编辑歌单封面')
+export function editCover(list:{art?:string},current:HTMLImageElement,save:()=>void,title='编辑歌单封面') {
+  const {dialog,body,close}=sheet('coverEditor',title)
   const preview=square(512)
   preview.tabIndex=0
   preview.setAttribute('aria-label','拖动图片或按方向键调整位置')

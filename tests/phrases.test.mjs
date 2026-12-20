@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {search,reduce,refine,verify} from '../src/analysis.ts'
-import {edges} from '../src/automatic.ts'
+import {search,reduce,refine,verify,assess,reviewSeconds} from '../src/analysis.ts'
+import {edges,recommend} from '../src/automatic.ts'
 import {scheduleStream} from '../src/stream.ts'
 import {positionAt} from '../src/loop.ts'
 
@@ -23,11 +23,11 @@ test('do not select a matching waveform that has faded 12 dB',()=>{
   const proof=verify({a,b,similarity:.86,score:1,alignment:1,balanced:.9,delta:.3,rhythm:.9,texture:.8},[samples],rate)
   assert.equal(proof.strong,false)
 })
-test('find a phrase shared by two internally repeated passages with unique intro and ending',()=>{
+function repetition(seconds) {
   const sr=8000,s=new Float32Array(sr*100)
   let seed=91
   const rand=()=>((seed=Math.imul(seed,16807)>>>0)/2**32-.5)
-  // Independent note sequence outside the injected 13 s repetition. A
+  // Independent note sequence outside the injected repetition. A
   // periodic pitch generator would create several equally legitimate loops.
   const pitch=Array.from({length:200},()=>165*2**(Math.floor((rand()+.5)*26)/12))
   for(let i=0;i<s.length;i++) {
@@ -35,9 +35,37 @@ test('find a phrase shared by two internally repeated passages with unique intro
     const hz=pitch[n]
     s[i]=(.3*Math.sin(u*hz*2*Math.PI)+rand()*.12)*Math.exp(-5*u)
   }
-  s.set(s.slice(26*sr,39*sr).map(v=>v*.92+rand()*.01),68*sr)
-  const choices=refine(search(reduce([s],sr)),[s],sr)
-  assert.ok(choices[0]?.strong)
+  s.set(s.slice(26*sr,(26+seconds)*sr).map(v=>v*.92+rand()*.01),68*sr)
+  const matches=search(reduce([s],sr))
+  return {s,sr,matches,choices:refine(matches,[s],sr)}
+}
+test('a phrase that branches after 13 seconds stays auditionable only, even from paged stereo windows',()=>{
+  const {s,sr,matches,choices}=repetition(13)
+  const sameLag=c=>Math.abs(c.b-c.a-42*sr)<3
+  assert.ok(choices.some(c=>sameLag(c) && c.continuation==='diverges'))
+  assert.ok(!choices.some(c=>c.strong))
+  const fallback={source:'edges',points:{a:100,b:s.length-100,fade:0}}
+  assert.equal(recommend({choices,fallback}),fallback)
+  const before=Math.ceil(sr*reviewSeconds.before),size=before+Math.ceil(sr*reviewSeconds.after)
+  const format={sampleRate:sr,length:s.length}
+  let checked=0
+  for(const m of matches.slice(0,8).filter(sameLag)) {
+    const full=assess(m,verify(m,[s],sr),format)
+    if(!full)continue
+    const pair=new Float32Array(size*2)
+    pair.set(s.subarray(m.a-before,m.a-before+size))
+    pair.set(s.subarray(m.b-before,m.b-before+size),size)
+    const proof=verify({...m,a:before,b:before+size},[pair],sr)
+    assert.deepEqual(assess(m,proof,format),full)
+    assert.equal(full.choice.continuation,'diverges')
+    checked++
+  }
+  assert.ok(checked>0)
+})
+test('find the earlier coherent entrance when the loudest match is near the end of the repeat',()=>{
+  const {sr,choices}=repetition(18)
+  assert.equal(choices[0]?.tier,'strict')
+  assert.ok(choices[0].strong)
   assert.ok(Math.abs(choices[0].b-choices[0].a-42*sr)<3)
   assert.ok(choices[0].a>24*sr&&choices[0].b<83*sr)
 })

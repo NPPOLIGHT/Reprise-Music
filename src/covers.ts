@@ -2,9 +2,10 @@ import {coverId,persistent,readThumbnail,saveThumbnail,type Edge} from './cover-
 import {embeddedCover,recentDetails} from './media.ts'
 import type {Entry} from './loader.ts'
 import type {Album} from './albums.ts'
-import {jacket} from './art.ts'
+import {foreground,onForeground} from './foreground.ts'
+import {songArt} from './song-art.ts'
+import {playlistArt} from './playlist-art.ts'
 
-// A cold click must never synchronously rasterize the full 900px demo art.
 // Keep the placeholder self-contained, including when the file is offline.
 const placeholder='data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">
   <defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#0b1a38"/><stop offset=".7" stop-color="#fcbd96"/></linearGradient></defs>
@@ -17,9 +18,10 @@ const placeholder='data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://w
 
 // Reuse a larger cached JPEG before reading the original music file.
 // JPEG encoding and base64 conversion both yield to the UI thread.
-async function thumbnail(data:Blob|string,edge:number,signal:AbortSignal) {
+export async function thumbnail(data:Blob|string|HTMLImageElement,edge:number,signal:AbortSignal) {
   let source:HTMLImageElement|ImageBitmap
-  if(typeof data==='string') {
+  if(data instanceof HTMLImageElement)source=data
+  else if(typeof data==='string') {
     const image=new Image()
     image.src=data
     await image.decode()
@@ -31,10 +33,12 @@ async function thumbnail(data:Blob|string,edge:number,signal:AbortSignal) {
   const canvas=document.createElement('canvas')
   try {
     signal.throwIfAborted()
-    if(!source.width || !source.height)return
+    const width='naturalWidth' in source?source.naturalWidth:source.width
+    const height='naturalHeight' in source?source.naturalHeight:source.height
+    if(!width || !height)return
     canvas.width=canvas.height=edge
-    const side=Math.min(source.width,source.height)
-    canvas.getContext('2d')!.drawImage(source,(source.width-side)/2,(source.height-side)/2,side,side,0,0,edge,edge)
+    const side=Math.min(width,height)
+    canvas.getContext('2d')!.drawImage(source,(width-side)/2,(height-side)/2,side,side,0,0,edge,edge)
   } finally {if('close' in source)source.close()}
   const blob=await new Promise<Blob|null>(done=>canvas.toBlob(done,'image/jpeg',.89))
   signal.throwIfAborted()
@@ -46,10 +50,22 @@ async function thumbnail(data:Blob|string,edge:number,signal:AbortSignal) {
   })
 }
 
-type Job={entry:Entry;album?:Album;size:Edge;id:string;key:string;large:boolean;signal:AbortSignal}
+type Job={entry:Entry;custom?:string;album?:Album;size:Edge;id:string;key:string;large:boolean;signal:AbortSignal}
+
+// Resolve exactly one hop. A saved seed may itself have moved to another
+// album. Never inherit that second assignment or use the receiver's old art.
+function sourceOf(entry:Entry) {
+  if(entry.albumOverride?.custom)return entry
+  if(entry.albumSource && entry.albumSource!==entry)return entry.albumSource
+  return entry.albumOverride?undefined:entry
+}
+function artwork(entry:Entry) {
+  const custom=songArt(entry.key)
+  return {entry,custom,id:custom?'custom/'+custom:coverId(entry)}
+}
 
 export class Covers {
-  private art=new Map<string,string>()
+  private details=new Map<Job,(value?:string)=>void>()
   private waiting=new Map<HTMLImageElement,Job>()
   private assigned=new WeakMap<HTMLImageElement,Job>()
   private active?:{id:string;controller:AbortController}
@@ -61,12 +77,15 @@ export class Covers {
   private scan=new AbortController()
   private empty=new Set<string>()
   private visible=new WeakSet<HTMLImageElement>()
+  // Keep decoded album artwork for nearby rows only. Retaining every
+  // decoded image would defeat the byte cap on the compressed JPEG cache.
+  private nearby=new Set<HTMLImageElement>()
   private sizes=new ResizeObserver(items=>{
     for(const {target,contentRect} of items){
       const img=target as HTMLImageElement
       const old=this.assigned.get(img)
       const size:Edge=contentRect.width>96?512:144
-      if(!old || old.size===size || !contentRect.width || old.large || old.entry.demo)continue
+      if(!old || old.size===size || !contentRect.width || old.large)continue
       this.drop(img)
       const job={...old,size,key:old.id+':'+size}
       this.assigned.set(img,job)
@@ -77,14 +96,24 @@ export class Covers {
     for(const {target,isIntersecting,intersectionRatio} of changes) {
       const img=target as HTMLImageElement
       const job=this.assigned.get(img)
-      if(!job || !img.isConnected || job.entry.demo)continue
+      if(!job || !img.isConnected)continue
       if(isIntersecting && intersectionRatio>0){
         this.visible.add(img)
+        // A return to the same binding needs no second decode, src change
+        // or placeholder, even after eviction from the compressed cache.
+        if(this.nearby.delete(img) && img.complete && img.naturalWidth>0)continue
         void this.show(img,job)
       }else {
         this.visible.delete(img)
         this.drop(img)
-        img.removeAttribute('src')
+        if(job.size===256 && img.complete && img.naturalWidth && img.src.startsWith('data:image/jpeg')) {
+          this.nearby.add(img)
+          while(this.nearby.size>24) {
+            const oldest=this.nearby.values().next().value!
+            this.nearby.delete(oldest)
+            oldest.removeAttribute('src')
+          }
+        } else img.removeAttribute('src')
       }
     }
   },{threshold:.001})
@@ -94,11 +123,11 @@ export class Covers {
     // nested scrollers too, without letting lyrics scroll starve cover art.
     document.addEventListener('scroll',e=>{
       if(e.target instanceof Element && !e.target.querySelector('img[data-cover]'))return
-      this.defer(220)
+      this.defer(e.target instanceof Element && e.target.closest('.browsingAlbums')?128:220)
       this.stopReads()
     },{capture:true,passive:true})
-    document.addEventListener('visibilitychange',()=>{
-      if(document.hidden)this.stopReads()
+    onForeground(visible=>{
+      if(!visible)this.stopReads()
       else this.defer(100)
     })
     let expanded=document.body.classList.contains('expanded')
@@ -111,17 +140,7 @@ export class Covers {
     }).observe(document.body,{attributes:true,attributeFilter:['class']})
   }
 
-  jacket(seed:string) {
-    if(seed!=='glass' && seed!=='metro' && seed!=='tide')return placeholder
-    let value=this.art.get(seed)
-    if(!value) {
-      const canvas=document.createElement('canvas')
-      jacket(canvas,seed)
-      value=canvas.toDataURL('image/jpeg',.9)
-      this.art.set(seed,value)
-    }
-    return value
-  }
+  jacket(_seed:string) {return placeholder}
   // Give the audio loader the bridge, then let it fill the first few pages.
   // A release for an older click cannot unpause a newer one.
   prioritizeAudio() {
@@ -150,22 +169,63 @@ export class Covers {
     const job=this.waiting.get(img)
     if(!job)return
     this.waiting.delete(img)
-    if(this.active?.id!==job.id)return
-    for(const other of this.waiting.values())if(other.id===job.id)return
+    this.cancelUnused(job.id)
+  }
+  private cancelUnused(id:string) {
+    if(this.active?.id!==id)return
+    for(const other of this.details.keys())if(other.id===id)return
+    for(const other of this.waiting.values())if(other.id===id)return
     this.stopReads()
   }
   reset(){
     this.stopReads()
     this.scan.abort()
+    for(const finish of this.details.values())finish()
     this.scan=new AbortController()
+    this.nearby.clear()
     this.empty.clear()
     this.waiting.clear()
     this.thumbs.clear()
     this.weight=0
   }
+  private cached(id:string) {
+    return this.thumbs.get(id+':512')??this.thumbs.get(id+':256')??this.thumbs.get(id+':144')
+  }
   peek(entry:Entry) {
-    const id=coverId(entry)
-    return this.thumbs.get(id+':512')??this.thumbs.get(id+':144')
+    const source=sourceOf(entry)
+    if(source)return this.cached(artwork(source).id)
+  }
+  private prepare(entry:Entry,album:Album|undefined,large:boolean):Job|undefined {
+    const source=sourceOf(entry)
+    if(!source)return
+    const art=artwork(source)
+    const size=large?512:144
+    if(entry.albumOverride && album?.id!==entry.albumOverride.id)album=undefined
+    return {...art,album,size,key:art.id+':'+size,large,signal:this.scan.signal}
+  }
+  // Now-playing art has no observable <img> in the background. Cache hits
+  // are immediate. A miss shares the one file-read slot and its audio guard.
+  async albumCover(entry:Entry,album?:Album,signal?:AbortSignal):Promise<string|undefined> {
+    if(!entry.albumSource || signal?.aborted)return
+    const job=this.prepare(entry,album,true)
+    if(!job)return
+    const current=()=>!signal?.aborted && !job.signal.aborted && sourceOf(entry)===job.entry &&
+      artwork(job.entry).id===job.id
+    const hit=await this.stored(job)
+    if(!current())return
+    if(hit){this.keep(job.key,hit);return hit}
+    const value=await new Promise<string|undefined>(resolve=>{
+      const finish=(url?:string)=>{
+        signal?.removeEventListener('abort',cancel)
+        this.details.delete(job)
+        resolve(url)
+      }
+      const cancel=()=>{finish();this.cancelUnused(job.id)}
+      this.details.set(job,finish)
+      signal?.addEventListener('abort',cancel,{once:true})
+      this.pump()
+    })
+    if(current())return value
   }
   releaseImage(img:HTMLImageElement) {
     img.removeEventListener('error',this.retry)
@@ -173,6 +233,7 @@ export class Covers {
     this.sizes.unobserve(img)
     this.observer.unobserve(img)
     this.visible.delete(img)
+    this.nearby.delete(img)
     this.drop(img)
     this.assigned.delete(img)
     delete img.dataset.cover
@@ -181,22 +242,27 @@ export class Covers {
     for(const img of container.querySelectorAll<HTMLImageElement>('img[data-cover]'))this.releaseImage(img)
   }
   bind(img:HTMLImageElement,entry:Entry,album?:Album,large=false) {
-    const size=large?512:144
-    const id=coverId(entry)
-    const key=id+':'+size
+    this.attach(img,this.prepare(entry,album,large),entry.id)
+  }
+  bindPreview(img:HTMLImageElement,entry:Entry,album:Album) {
+    const job=this.prepare(entry,album,false)
+    if(job){job.size=256;job.key=job.id+':256'}
+    this.attach(img,job,entry.id)
+  }
+  private attach(img:HTMLImageElement,job:Job|undefined,id:string) {
     const old=this.assigned.get(img)
-    if(old?.key===key && old.large===large && !old.signal.aborted)return
-    if(old)this.releaseImage(img)
-    img.dataset.cover=entry.id
-    img.decoding='async'
-    img.alt=''
-    const job:Job={entry,album,size,key,id,large,signal:this.scan.signal}
-    this.assigned.set(img,job)
-    if(entry.demo) {
-      img.src=this.jacket(entry.demo)
+    if(old && old.key===job?.key && old.large===job?.large && !old.signal.aborted) {
+      img.dataset.cover=id
       return
     }
-    if(large)img.src=placeholder
+    if(old)this.releaseImage(img)
+    img.dataset.cover=id
+    img.decoding='async'
+    img.alt=''
+    if(!job){img.src=placeholder;return}
+    this.assigned.set(img,job)
+    if(job.large)img.src=placeholder
+    else if(job.size===256)img.removeAttribute('src')
     else {
       img.removeAttribute('src')
       this.sizes.observe(img)
@@ -235,12 +301,26 @@ export class Covers {
     this.waiting.set(img,job)
     this.defer(16)
   }
-  private async show(img:HTMLImageElement,job:Job) {
+  private async stored(job:Job) {
     // Cache hits never queue behind slow reads from an SD card.
     let value=this.thumbs.get(job.key)
-    if(!value && persistent(job.entry))value=await readThumbnail(job.id,job.size)
+    if(!value && job.custom)value=await playlistArt(job.custom)
+    else if(!value && persistent(job.entry))value=await readThumbnail(job.id,job.size)
+    return value??this.thumbs.get(job.key)
+  }
+  private async show(img:HTMLImageElement,job:Job) {
+    const preview=job.size===256
+    let value=await this.stored(job)
     if(!this.needed(img,job))return
-    value??=this.thumbs.get(job.key)
+    if(preview && !value && !job.custom) {
+      value=this.thumbs.get(job.id+':512')
+      if(!value && persistent(job.entry)) {
+        const [hero,small]=await Promise.all([readThumbnail(job.id,512),readThumbnail(job.id,144)])
+        if(!this.needed(img,job))return
+        value=hero
+        if(!value && small)img.src=small
+      }
+    }
     if(value) {
       this.keep(job.key,value)
       if(img.getAttribute('src')!==value) {
@@ -248,17 +328,18 @@ export class Covers {
         img.src=value
       }
     }else {
-      if(!img.hasAttribute('src') || img.getAttribute('src')===placeholder)img.src=this.peek(job.entry)??placeholder
+      if(!img.hasAttribute('src') || img.getAttribute('src')===placeholder)img.src=this.cached(job.id)??placeholder
       this.waiting.set(img,job)
       // Give the first flick or click a chance before opening a file.
-      this.defer(140)
+      this.defer(preview?60:140)
     }
   }
   private pump() {
-    if(this.active || this.holds || this.delay!==undefined || document.hidden || !this.waiting.size)return
+    if(this.active || this.holds || this.delay!==undefined)return
     const expanded=document.body.classList.contains('expanded')
-    let job:Job|undefined
-    for(const [img,request] of this.waiting) {
+    let job=this.details.keys().next().value
+    if(!job && !foreground())return
+    if(!job)for(const [img,request] of this.waiting) {
       if(!this.needed(img,request)){this.drop(img);continue}
       if(expanded && img.closest('#library'))continue
       // Prefer the header, so its JPEG can also serve the small row.
@@ -288,18 +369,27 @@ export class Covers {
     }
     if(!signal.aborted) {
       if(url)this.keep(job.key,url)
+      for(const [request,finish] of this.details)if(request.key===job.key)finish(url)
       for(const [target,request] of this.waiting) {
         if(request.key!==job.key)continue
         this.waiting.delete(target)
         if(this.needed(target,request))target.src=url??placeholder
       }
     }
-    if(this.waiting.size)this.defer(document.body.classList.contains('playing')?180:12)
+    // There is still exactly one cancellable file read, with buffering,
+    // track switches and foreground state rechecked between every tile.
+    if(this.details.size || this.waiting.size) {
+      const playing=document.body.classList.contains('playing')
+      this.defer(playing?(job.size===256?24:180):12)
+    }
   }
   private async draw({entry,album,size,key}:Job,signal:AbortSignal) {
     let url=this.thumbs.get(key)
     for(const candidate of new Set([entry,...album?.tracks??[]])) {
       if(url)break
+      // Linked songs belong to this view but their files and caches still
+      // describe their original albums. They cannot supply fallback covers.
+      if(candidate!==entry && candidate.albumOverride)continue
       const id=coverId(candidate)
       if(candidate.missing || this.empty.has(id))continue
       const own=id+':'+size
@@ -309,7 +399,7 @@ export class Covers {
       signal.throwIfAborted()
       if(url)break
       if(size===144) {
-        let large=this.thumbs.get(id+':512')
+        let large=this.thumbs.get(id+':512')??this.thumbs.get(id+':256')
         if(!large && stable)large=await readThumbnail(id,512)
         signal.throwIfAborted()
         if(large)url=await thumbnail(large,size,signal).catch(()=>undefined)

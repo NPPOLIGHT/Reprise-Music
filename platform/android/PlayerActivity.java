@@ -2,6 +2,7 @@ package local.reprise.player;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.graphics.Insets;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.Color;
@@ -20,6 +21,65 @@ public final class PlayerActivity extends Activity {
     private FrameLayout root;
     private boolean sideNavigation;
     private String currentPalette="prism:library";
+
+    // A moving cover can otherwise keep the compositor at 120 Hz even
+    // when the only new spectrum samples arrive at 30 Hz. Vote for a
+    // seamless 60 Hz mode on this window, never change system settings.
+    private boolean touching;
+    private final Runnable settle = () -> {
+        if (Build.VERSION.SDK_INT < 31 || touching || root == null ||
+                !root.hasWindowFocus() || isInMultiWindowMode() || isFinishing()) return;
+        android.view.Display display = root.getDisplay();
+        if (display == null) return;
+        android.view.Display.Mode mode = display.getMode();
+        if (mode.getRefreshRate() <= 61f) return;
+        for (float hz : mode.getAlternativeRefreshRates()) {
+            if (Math.abs(hz - 60f) < 1f) {
+                preferRate(hz);
+                return;
+            }
+        }
+    };
+
+    private void preferRate(float hz) {
+        Window w = getWindow();
+        android.view.WindowManager.LayoutParams lp = w.getAttributes();
+        if (lp.preferredRefreshRate == hz) return;
+        lp.preferredRefreshRate = hz;
+        w.setAttributes(lp);
+    }
+    private void interaction(boolean release) {
+        if (root == null || Build.VERSION.SDK_INT < 31) return;
+        root.removeCallbacks(settle);
+        preferRate(0f);
+        if (release && !touching) root.postDelayed(settle, 2600);
+    }
+    @Override public boolean dispatchTouchEvent(android.view.MotionEvent event) {
+        int action = event.getActionMasked();
+        if (action == android.view.MotionEvent.ACTION_DOWN) {
+            touching = true;
+            interaction(false);
+        } else if (action == android.view.MotionEvent.ACTION_UP ||
+                   action == android.view.MotionEvent.ACTION_CANCEL) {
+            touching = false;
+            interaction(true);
+        }
+        return super.dispatchTouchEvent(event);
+    }
+
+    // The platform may ignore rotation in split-screen, desktop mode and on
+    // large displays. The same editor remains usable at the available size.
+    void precisionOrientation(boolean active, int restore) {
+        if (isFinishing() || isDestroyed()) return;
+        if (active && (isInMultiWindowMode() ||
+                getResources().getConfiguration().smallestScreenWidthDp >= 600)) return;
+        int next = active ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE : restore;
+        try {
+            if (getRequestedOrientation() != next) setRequestedOrientation(next);
+        } catch (IllegalStateException | SecurityException ignored) {
+            // Some vendors restrict orientation changes outside fullscreen.
+        }
+    }
 
     // Insets belong to the screen, not the music content. Match their two
     // surfaces independently: the paper theme has a dark green transport bar.
@@ -94,13 +154,30 @@ public final class PlayerActivity extends Activity {
     }
     @Override protected void onResume() {
         super.onResume();
-        if(player!=null) player.updateRoute();
+        if(player!=null) player.resumed(this);
+    }
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (!focused) touching = false;
+        interaction(focused);
+        if (focused && player!=null) player.focused(this);
+    }
+    @Override protected void onPause() {
+        touching = false;
+        interaction(false);
+        if(player!=null)player.paused(this);
+        super.onPause();
+    }
+    @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results) {
+        super.onRequestPermissionsResult(request,permissions,results);
+        if(player!=null) player.onPermission(request);
     }
     @Override protected void onActivityResult(int request, int status, Intent result) {
         super.onActivityResult(request,status,result);
         player.onResult(request,status,result);
     }
     @Override protected void onDestroy() {
+        if (root != null) root.removeCallbacks(settle);
         if (player!=null) player.detach(this);
         super.onDestroy();
     }

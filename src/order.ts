@@ -53,6 +53,11 @@ export class PlayOrder {
     if(shuffle && direction>0 && visible.length>1) step=1+Math.floor(random()*(visible.length-1))
     return visible[(index+step+visible.length)%visible.length]
   }
+  // The synchronous storage write only needs JSON. Keep detached copies
+  // for navigation rollback, without cloning large queues at every checkpoint.
+  serialize(cursor:{song:string;mode:string;time:number;remaining?:number}) {
+    return JSON.stringify({ids:this.ids,past:this.past,future:this.future,pending:this.pending,...cursor})
+  }
   snapshot() {
     return {ids:this.ids.slice(),past:this.past.slice(),future:this.future.slice(),pending:this.pending.slice()}
   }

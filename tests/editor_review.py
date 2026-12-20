@@ -72,7 +72,7 @@ def check(page, source, files, mobile):
     expect(item('choiceText')).to_have_text('自动匹配')
     assert point('a') != '00:03.125'
     click('cancel')
-    assert page.evaluate('probe.jobs') == 2
+    assert page.evaluate('probe.jobs') == 1
 
     click('next')
     expect(page.locator('#songs li.current')).to_have_attribute('data-id',keys[1])
@@ -83,11 +83,10 @@ def check(page, source, files, mobile):
     stalled()
     click('cancel')
     open_now()
-    assert page.evaluate('probe.jobs') == 3
+    assert page.evaluate('probe.jobs') == 2
     item('b').fill('49.5')
     item('b').press('Enter')
-    item('presetName').fill('间奏')
-    click('preview')
+    item('presetName').fill('间奏')  # Editing starts a repeating audition automatically.
     expect(item('previewState')).to_be_visible()
     page.evaluate('window.releaseReview()')
     expect(item('previewState')).to_be_visible()
@@ -102,15 +101,18 @@ def check(page, source, files, mobile):
     expect(item('choiceText')).to_have_text('自动匹配')
     click('cancel')
     assert page.evaluate('k=>JSON.parse(localStorage.getItem(k)).selected',keys[1]) == '间奏'
-    assert page.evaluate('probe.jobs') == 3
+    assert page.evaluate('probe.jobs') == 2
     # A second click that arrives before decoding finishes belongs to C.
-    page.evaluate("""()=>{
+    page.evaluate("""sourceBytes=>{
       const proto=BaseAudioContext.prototype,decode=proto.decodeAudioData
       proto.decodeAudioData=function(...args){
+        // The previous voice can still be converting float WAV windows
+        // during its release. Block only the complete C.mp3 fixture.
+        if(args[0].byteLength!==sourceBytes)return decode.apply(this,args)
         proto.decodeAudioData=decode
         return new Promise(resolve=>{window.releaseSong=()=>resolve(decode.apply(this,args))})
       }
-    }""")
+    }""",len(files[2]['buffer']))
     click('next')
     page.wait_for_function("()=>typeof window.releaseSong==='function'")
     click('customize')

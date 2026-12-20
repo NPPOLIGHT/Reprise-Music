@@ -1,7 +1,10 @@
+import {validCurve,fiveBand} from './equalizer.ts'
 import {isDigest,filename} from './file-access.ts'
 import {profile,validateProfile,mergeProfiles,type Profile} from './profiles.ts'
 import {ref,clean} from './catalog.ts'
 import type {Entry} from './loader.ts'
+import {readHints,type Hint} from './transfer-hints.ts'
+export {matchHints} from './transfer-hints.ts'
 
 export type Playlist={name:string;ids:string[];art?:string}
 export const LISTS='reprise.playlists.v2'
@@ -13,11 +16,16 @@ export const PREFS:Record<string,(x:string)=>boolean>={
   volume:percent,saver:toggle,autoTheme:toggle,
   dayStart:hm,nightStart:hm,
   rg:x=>['off','track','album'].includes(x),
-  eq:x=>{try {const a=JSON.parse(x);return Array.isArray(a)&&a.length===5&&a.every(n=>Number.isInteger(n)&&Math.abs(n)<=12)}catch{return false}}
+  eq:x=>{try {const a=JSON.parse(x);return validCurve(a)}catch{return false}}
 }
 function percent(x:string){return /^\d{1,3}$/.test(x)&&+x<=100}
 function toggle(x:string){return x==='1'||x==='0'}
 function hm(x:string){return /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(x)}
+// Retired built-in IDs remain valid inputs in old bundles. Never reject
+// an entire library or erase its unrelated local profiles because of them.
+export function localSong(id:string) {
+  return !/^(?:reprise\.v1\.)?(?:tide|glass|metro)$/.test(id)
+}
 export function songRefs(raw:unknown) {
   return Array.isArray(raw)?[...new Set(raw.filter(isDigest))]:[]
 }
@@ -31,14 +39,14 @@ export function listsFrom(raw:unknown,local=false):Playlist[] {
     names.add(p.name)
     // Never resolve an external configuration's reference to a local photo.
     const art=local&&typeof p.art==='string'&&/^[a-f0-9-]{36}$/.test(p.art)?p.art:undefined
-    return {name:p.name,ids:songRefs(p.ids),...(art?{art}:{})}
+    return {name:p.name,ids:songRefs(p.ids).filter(localSong),...(art?{art}:{})}
   })
 }
 export function readLists() {
   try{return listsFrom(JSON.parse(localStorage.getItem(LISTS)??'[]'),true)}catch{return []}
 }
 
-export type Bundle={schema:'reprise/2';songs:Record<string,Profile>;settings:Record<string,string>;lists:Playlist[];likes:string[];edgeWidth?:string}
+export type Bundle={schema:'reprise/2';songs:Record<string,Profile>;settings:Record<string,string>;lists:Playlist[];likes:string[];extendedVolume?:number;edgeWidth?:string;eq10?:number[];eqBase?:number[];hints?:Record<string,Hint>}
 export function exportBundle(lists:Playlist[],likes:string[]):Bundle {
   const songs:Record<string,Profile>={},settings:Record<string,string>={
     theme:'prism',dayTheme:'classic',nightTheme:'prism',dust:'78',background:'100',motion:'100',
@@ -54,11 +62,21 @@ export function exportBundle(lists:Playlist[],likes:string[]):Bundle {
     const value=localStorage.getItem('reprise.'+key)
     if(value!==null && PREFS[key](value)) settings[key]=value
   }
+  const savedVolume=localStorage.getItem('reprise.volume')??''
+  const extended=/^1\d{2}$|^200$/.test(savedVolume) && Number(savedVolume)>100
+  if(extended)settings.volume='100'
   // A v0.2.0 reader checks every key inside settings and ignores optional
   // top-level fields. Keep the exchange file readable in both directions.
   const width=localStorage.getItem('reprise.edgeWidth')??'3'
   const edgeWidth=validEdge(width)?width:'3'
-  return {schema:'reprise/2',songs,settings,lists:listsFrom(lists),likes:songRefs(likes),edgeWidth}
+  const curve=JSON.parse(settings.eq) as number[]
+  settings.eq=JSON.stringify(fiveBand(curve))
+  let base:unknown
+  try {base=JSON.parse(localStorage.getItem('reprise.eqBase')??'null')} catch {}
+  return {schema:'reprise/2',songs,settings,lists:listsFrom(lists),likes:songRefs(likes),edgeWidth,
+    ...(extended?{extendedVolume:Number(savedVolume)}:{}),
+    ...(curve.length===10?{eq10:curve}:{}),
+    ...(curve.length===10 && validCurve(base) && base.length===5?{eqBase:base}:{})}
 }
 function validEdge(width:unknown):width is string {
   return typeof width==='string' && /^(?:[1-4](?:\.5)?|5)$/.test(width)
@@ -79,7 +97,24 @@ export function readBundle(text:string):Bundle {
     settings[key]=value
   }
   if(raw.edgeWidth!==undefined && !validEdge(raw.edgeWidth))throw new Error('灯带宽度应为 1 至 5 像素。')
-  return {schema:'reprise/2',songs,settings,lists:listsFrom(raw.lists),likes:songRefs(raw.likes),edgeWidth:raw.edgeWidth}
+  const lists=listsFrom(raw.lists),likes=songRefs(raw.likes)
+  const bundle:Bundle={schema:'reprise/2',songs,settings,lists,likes,edgeWidth:raw.edgeWidth}
+  if(raw.extendedVolume!==undefined) {
+    if(!Number.isInteger(raw.extendedVolume)||raw.extendedVolume<=100||raw.extendedVolume>200||
+       settings.volume!=='100')throw new Error('扩展音量设置无效。')
+    bundle.extendedVolume=raw.extendedVolume
+  }
+  if(raw.eq10!==undefined) {
+    if(!validCurve(raw.eq10)||raw.eq10.length!==10)throw new Error('十段均衡器设置无效。')
+    bundle.eq10=raw.eq10
+  }
+  if(raw.eqBase!==undefined) {
+    if(!raw.eq10||!validCurve(raw.eqBase)||raw.eqBase.length!==5)throw new Error('均衡器原有增益无效。')
+    bundle.eqBase=raw.eqBase
+  }
+  if(raw.hints!==undefined)
+    bundle.hints=readHints(raw.hints,new Set([...Object.keys(songs),...likes,...lists.flatMap(l=>l.ids)]))
+  return bundle
 }
 export type Strategy='keep'|'merge'|'replace'
 type Conflict={key:string;title:string} & (
@@ -127,6 +162,9 @@ export function commitBundle(b:Bundle,base:Strategy,preferences:boolean,likes:st
   writes.set(LIKES,JSON.stringify([...new Set(likes.concat(b.likes))]))
   if(preferences) {
     for(const [key,v] of Object.entries(b.settings)) writes.set('reprise.'+key,v)
+    if(b.extendedVolume!==undefined)writes.set('reprise.volume',String(b.extendedVolume))
+    if(b.eq10)writes.set('reprise.eq',JSON.stringify(b.eq10))
+    if(b.eq10 || b.settings.eq)writes.set('reprise.eqBase',JSON.stringify(b.eqBase??null))
     if(b.edgeWidth!==undefined)writes.set('reprise.edgeWidth',b.edgeWidth)
   }
   const previous=new Map<string,string|null>()

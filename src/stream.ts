@@ -1,4 +1,7 @@
-import { ADTS, MP3, MP4, WAVE, FLAC, OGG, Input, CustomSource, AudioBufferSink } from 'mediabunny'
+import {outputRate} from './output-rate.ts'
+import { ADTS, MP3, MP4, WAVE, FLAC, OGG, Input, CustomSource, AudioBufferSink, type InputAudioTrack } from 'mediabunny'
+import type { EdgeMeter } from './automatic.ts'
+import { VividSink } from './vivid.ts'
 import { BLOCK,type AudioSource } from './file-access.ts'
 import {hosted,windows} from './native.ts'
 import { positionAt, totalFrames, turnsAt, seamSamples, type Region } from './loop.ts'
@@ -30,14 +33,23 @@ export class PagedAudio {
   private reads=new Map<number,Promise<AudioBuffer>>()
   private limit:number
   private closing=false
+  private continuous=false
   private input:Input
-  private sink:AudioBufferSink
+  private sink:AudioBufferSink|VividSink
+  get vivid(){return this.sink instanceof VividSink?this.sink:undefined}
+  get vividChannels(){return this.vivid?.channels??0}
+  // Derived PCM depends on the actual selected track and decoder profile.
+  // The digest used for manual loop points remains the same in every mode.
+  renderKey=''
+  compatibleTrack=''
   private first:number
   private reviewSource?:AudioSource
+  private meterSource?:AudioSource
+  private meterSignal?:AbortSignal
   readonly length:number
   readonly sampleRate:number
   readonly numberOfChannels:number
-  private constructor(input:Input,sink:AudioBufferSink,first:number,
+  private constructor(input:Input,sink:AudioBufferSink|VividSink,first:number,
                       length:number,sampleRate:number,numberOfChannels:number) {
     this.input=input
     this.sink=sink
@@ -46,33 +58,74 @@ export class PagedAudio {
     this.sampleRate=sampleRate
     this.numberOfChannels=numberOfChannels
     this.duration=length/sampleRate
-    this.block=Math.min(4*sampleRate,Math.floor(2**20/numberOfChannels))
+    this.block=sink instanceof VividSink?32*1024:Math.min(4*sampleRate,Math.floor(2**20/numberOfChannels))
     this.limit=Math.max(4,Math.min(10,Math.floor(16*1024**2/(this.block*numberOfChannels*4))))
   }
-  static async open(e:AudioSource,signal:AbortSignal,head?:AudioBuffer) {
+  static async open(e:AudioSource,signal:AbortSignal,cached?:(renderKey:string)=>AudioBuffer|undefined,metering=false) {
     signal.throwIfAborted()
     // The source also reads ahead when the decoder has already received its
     // page. Stop those workers at cancellation, before a pending read rejects.
     const reads=new AbortController()
+    let vivid:VividSink|undefined
     const abort=()=>input.dispose()
     const input=new Input({formats:[WAVE,FLAC,MP3,MP4,OGG,ADTS],source:new CustomSource({
       getSize:()=>e.size,
-      dispose:()=>{signal.removeEventListener('abort',abort);reads.abort()},
+      dispose:()=>{signal.removeEventListener('abort',abort);reads.abort();vivid?.dispose()},
       // IPC has higher latency than Blob.slice. Use the library's larger
       // sequential prefetch profile, still reading only the granted local file.
-      read:(from,to)=>e.read(from,to,reads.signal),maxCacheSize:(hosted?8:4)*1024**2,
-      prefetchProfile:hosted?'network':'fileSystem'
+      read:(from,to)=>e.read(from,to,reads.signal),maxCacheSize:(metering?2:hosted?8:4)*1024**2,
+      prefetchProfile:hosted && !metering?'network':'fileSystem'
     })})
     signal.addEventListener('abort',abort,{once:true})
     try {
-      const track=await input.getPrimaryAudioTrack()
-      if (!track || !await track.canDecode()) throw new Error('系统不支持这首长音频的分段解码，请尝试 WAV、FLAC 或 MP3。')
-      const [rate,channels,first]=await Promise.all([track.getSampleRate(),track.getNumberOfChannels(),track.getFirstTimestamp()])
+      const mp4=e.kind==='M4A'||e.kind==='MP4'
+      const isVivid=async(t:InputAudioTrack)=>String(await t.getInternalCodecId()).toLowerCase()==='av3a'
+      // On hybrid albums, prefer the same AV3A recording in all three profiles.
+      // Only fall back to a separate track when AV3A cannot be initialized.
+      let track=await input.getPrimaryAudioTrack(mp4?{filter:isVivid}:undefined)
+      signal.throwIfAborted()
+      let compatibleTrack=''
+      if(mp4 && track) {
+        try {
+          vivid=new VividSink(track)
+          await vivid.init()
+        } catch(error) {
+          vivid?.dispose()
+          vivid=undefined
+          signal.throwIfAborted()
+          track=await input.getPrimaryAudioTrack({filter:async t=>!await isVivid(t) && t.canDecode()})
+          if(!track)throw error
+          compatibleTrack=String(await track.getCodec()??await track.getInternalCodecId()).toUpperCase()
+        }
+      } else if(mp4)track=await input.getPrimaryAudioTrack({filter:t=>t.canDecode()})
+      signal.throwIfAborted()
+      if (!track || (!vivid && !mp4 && !await track.canDecode())) throw new Error('系统不支持这首长音频的分段解码，请尝试 WAV、FLAC 或 MP3。')
+      const [rate,channels,first]=await Promise.all([vivid?.rate??track.getSampleRate(),vivid?2:track.getNumberOfChannels(),track.getFirstTimestamp()])
       const end=await track.getDurationFromMetadata() ?? await track.computeDuration()
       const length=Math.round((end-first)*rate)
       if (!Number.isSafeInteger(length) || length<rate*.1 || channels>8 || channels<1) throw new Error('无法确定分段音频的长度或声道。')
       signal.throwIfAborted()
-      const stream=new PagedAudio(input,new AudioBufferSink(track),first,length,rate,channels)
+      const stream=new PagedAudio(input,vivid??new AudioBufferSink(track),first,length,rate,channels)
+      stream.compatibleTrack=compatibleTrack
+      if(vivid) {
+        // Only spatial object mixes changed when restoring muted objects.
+        const revision=vivid.objects && vivid.mode?'av3a-v3':vivid.mode>=2?'av3a-v2':'av3a-v1'
+        stream.renderKey=[revision,track.id,vivid.mode,vivid.layout,vivid.channels,vivid.objects,rate].join('-')
+      }
+      else if(compatibleTrack)stream.renderKey=['alt',track.id,compatibleTrack,channels,rate].join('-')
+      // Read the first page of object streams to prime dynamic metadata even
+      // when an earlier visit cached the same audio.
+      const head=vivid?.objects?undefined:cached?.(stream.renderKey)
+      // WAV and FLAC have a continuous sample clock. A missing decoded
+      // packet is not a silent passage or a container edit.
+      stream.continuous=e.kind==='FLAC'||e.kind==='WAV'
+      // A meter uses its own decoder, reads each page once, and never
+      // populates the playback LRU or starts the Windows full-track path.
+      if(metering) {
+        stream.meterSignal=signal
+        return stream
+      }
+      stream.meterSource=e
       // On Windows, thousands of WebCodecs callbacks can crowd out both
       // playback and the editor. Only consider a bounded, on-demand decode.
       const ram=(navigator as Navigator & {deviceMemory?:number}).deviceMemory
@@ -95,14 +148,69 @@ export class PagedAudio {
   }
   dispose() {this.closing=true;this.reads.clear();this.input.dispose()}
   get cachedFrames() { return this.reads.size*this.block }
-  private async decode(start:number) {
+
+  // Sharing page() would evict the playhead. Even bypassing its LRU would
+  // still move the seek cursor of stateful decoders. Share only the granted
+  // read-only source and keep at most one decoded meter page in flight.
+  private async analysisReader(signal:AbortSignal) {
+    signal.throwIfAborted()
+    if(this.closing || !this.meterSource)throw new DOMException('切歌','AbortError')
+    const reader=await PagedAudio.open(this.meterSource,signal,undefined,true)
+    if(this.closing || signal.aborted || reader.renderKey!==this.renderKey ||
+       reader.sampleRate!==this.sampleRate || reader.numberOfChannels!==this.numberOfChannels ||
+       reader.length!==this.length) {
+      reader.dispose()
+      throw new Error('分析期间音频或输出配置已更换')
+    }
+    return reader
+  }
+  // Inspect cached playback pages without reordering them. Only a miss
+  // opens an independent decoder. The caller reads one page at a time.
+  async withNearbyReader<T>(signal:AbortSignal,run:(read:(i:number)=>Promise<AudioBuffer>)=>Promise<T>) {
+    let reader:PagedAudio|undefined
+    try {
+      return await run(async i=>{
+        signal.throwIfAborted()
+        if(this.closing)throw new DOMException('切歌','AbortError')
+        const live=this.reads.get(i)
+        if(live)return live
+        reader??=await this.analysisReader(signal)
+        return reader.decode(i*reader.block)
+      })
+    } finally {reader?.dispose()}
+  }
+  async *meterPages(signal:AbortSignal) {
+    const reader=await this.analysisReader(signal)
+    try {
+      for(let start=0;start<this.length;start+=reader.block) {
+        signal.throwIfAborted()
+        if(this.closing)throw new DOMException('切歌','AbortError')
+        const page=await reader.decode(start)
+        signal.throwIfAborted()
+        yield page
+      }
+    } finally {reader.dispose()}
+  }
+  private async decode(start:number,retry=false):Promise<AudioBuffer> {
     const sr=this.sampleRate
     const n=Math.min(this.block,this.length-start)
     const out=makeBuffer(n,sr,this.numberOfChannels)
-    const stop=this.first+(start+n)/sr
-    let filled=0
-    for await (const sample of this.sink.buffers(this.first+Math.max(0,start/sr-.14),stop)) {
+    const stop=this.first+Math.min(this.duration,(start+n)/sr+(retry?.1:0))
+    const preroll=this.vividChannels?0:retry?.75:.14
+    let filled=0,hole=false
+    const signal=this.meterSignal
+    let nextYield=signal?performance.now()+4:0
+    for await (const sample of this.sink.buffers(this.first+Math.max(0,start/sr-preroll),stop)) {
       if (this.closing) throw new DOMException('切歌','AbortError')
+      if(signal) {
+        signal.throwIfAborted()
+        if(performance.now()>=nextYield || isBuffering()) {
+          await yieldAudio(true)
+          while(isBuffering() && !signal.aborted)await new Promise(done=>setTimeout(done,24))
+          signal.throwIfAborted()
+          nextYield=performance.now()+4
+        }
+      }
       const block=sample.buffer
       if (block.sampleRate!==sr) throw new Error('音频采样率在曲中发生变化。')
       const pos=Math.round((sample.timestamp-this.first)*sr)-start
@@ -110,10 +218,18 @@ export class PagedAudio {
       if (b<=a) continue
       for(let ch=0;ch<this.numberOfChannels;ch++) out.copyToChannel(
         block.getChannelData(ch).subarray(a,b),ch,pos+a)
-      filled+=b-a
+      if(pos+a>filled)hole=true
+      filled=Math.max(filled,pos+b)
+    }
+    // A successful iterator can still end early. Retry once with a wider
+    // decode window, never count overlapping samples twice or cache a
+    // zero-filled gap. Real digital silence includes valid decoded frames.
+    if(this.continuous && (hole || filled<n)) {
+      if(!retry && !this.closing)return this.decode(start,true)
+      throw new Error('无损音频分段不完整，请检查原文件或重新下载。')
     }
     if (!filled) throw new Error('无法读取这段音频，请重新扫描文件夹。')
-    this.observe(out,start)
+    if(!signal)this.observe(out,start)
     return out
   }
   private observe(buffer:AudioBuffer,start:number) {
@@ -202,6 +318,14 @@ export class PagedAudio {
         yield {offset,a:a.subarray(offset,offset+block),b:b.subarray(offset,offset+block)}
       return
     }
+    if(this.vividChannels) {
+      // Yield between pages so a review cannot monopolize the AV3A worker.
+      for(let offset=0;offset<this.length;offset+=this.block) {
+        const buffer=await this.page(offset/this.block)
+        yield {offset,a:buffer.getChannelData(0),b:buffer.getChannelData(1)}
+      }
+      return
+    }
     for await(const {buffer,timestamp} of this.sink.buffers(this.first,this.first+this.duration)) {
       if(buffer.sampleRate!==this.sampleRate)throw new Error('音频已更换')
       const offset=Math.round((timestamp-this.first)*this.sampleRate)
@@ -212,19 +336,21 @@ export class PagedAudio {
   // A bounded, single sequential pass for normal-length songs on phones.
   // Retain only two downsampled channels until the phase check, then send
   // one to the worker. Native-rate PCM stays in the page cache.
-  async overview(signal:AbortSignal,review?:ReviewPcm) {
+  async overview(signal:AbortSignal,review?:ReviewPcm,background?:()=>Promise<void>,meter?:EdgeMeter) {
     const sr=this.sampleRate,stride=Math.max(1,Math.round(sr/4200))
     const n=Math.floor(this.length/stride)
     if(n>2_400_000)throw new RangeError('长音频改用首尾分析')
-    let left=new Float32Array(n),frames=0,nextYield=performance.now()+8
+    let left=new Float32Array(n),frames=0,nextYield=performance.now()+4
     const right=new Float32Array(n)
     for await(const {a,b,offset} of this.reviewBlocks(review)) {
       if(performance.now()>=nextYield) {
-        await yieldAudio(!!review)
-        nextYield=performance.now()+8
+        if(background)await background()
+        else await yieldAudio(!!review)
+        nextYield=performance.now()+4
       }
       signal.throwIfAborted()
       if(this.closing)throw new Error('音频已更换')
+      meter?.add(offset,a===b?[a]:[a,b])
       const stop=Math.min(a.length,n*stride-offset)
       let i=Math.max(0,-offset)
       frames+=Math.max(0,stop-i)
@@ -241,9 +367,10 @@ export class PagedAudio {
     let l=0,r=0,both=0
     for(let i=0;i<n;i++) {
       if((i&65535)===0 && performance.now()>=nextYield) {
-        await yieldAudio(!!review)
+        if(background)await background()
+        else await yieldAudio(!!review)
         signal.throwIfAborted()
-        nextYield=performance.now()+8
+        nextYield=performance.now()+4
       }
       l+=left[i]**2;r+=right[i]**2;both+=(left[i]+right[i])**2
       const bin=Math.floor(i*this.peaks.length/n)
@@ -255,7 +382,12 @@ export class PagedAudio {
   }
   async seam(r:Region) {
     if (r.fade<2) return
-    const [left,right]=await Promise.all([this.read(r.b-r.fade,r.fade),this.read(r.a-r.fade,r.fade+2)])
+    const tail=this.read(r.b-r.fade,r.fade)
+    const incoming=()=>this.read(r.a-r.fade,r.fade+2)
+    // A single AV3A decoder carries state across adjacent pages. Finish
+    // each long window in sequence to avoid a seek and reset at every page.
+    const [left,right]=this.vividChannels && r.fade>this.block ?
+      [await tail,await incoming()] : await Promise.all([tail,incoming()])
     const channels=(b:AudioBuffer)=>Array.from({length:b.numberOfChannels},(_,ch)=>b.getChannelData(ch))
     const start=channels(right)
     const joined=seamSamples(channels(left),start.map(c=>c.subarray(0,r.fade)),
@@ -292,6 +424,7 @@ export function scheduleStream(
   let closed=false,planned=0,next=0,timer=0,done=0,reserved=offset
   const ticket=Symbol()
   let splice:AudioBuffer|undefined
+  let releaseAt:number|undefined
   const clock=(now:number)=>{
     while(played.length && now>=played[0].when+played[0].frames/sr) {
       const run=played.shift()!
@@ -301,54 +434,75 @@ export function scheduleStream(
     const run=played[0]
     return run.start+Math.min(run.frames,Math.floor((now-run.when)*sr+.00001))
   }
+  const convert=outputRate(sr,ctx.sampleRate,source.numberOfChannels,duration)
+  async function fetchRun(elapsed:number) {
+    if(closed)throw new DOMException('已取消播放','AbortError')
+    const run=segmentAt(offset,elapsed,source.length,source.block,loop)
+    if(loop && run.start<loop.b && loop.b-run.start<=sr*12 &&
+       turnsAt(offset+elapsed,loop)<(loop.limit??Infinity)) {
+      // Keep the actual splice until the voice ends, even if the pages
+      // holding the original tail have already been evicted.
+      if(loop.fade>=2 && !splice)splice=await source.seam(loop)
+      if(!closed)await source.page(Math.floor(loop.a/source.block))
+      if(closed)throw new DOMException('已取消播放','AbortError')
+    }
+    const data=run.seam?splice!:await source.page(Math.floor(run.start/source.block))
+    if(!data)throw new Error('接缝缓存不可用')
+    const from=run.seam?run.start-loop!.b+loop!.fade:run.start%source.block
+    return {data,from,count:run.frames}
+  }
   async function pump() {
     try {
       // Retire old runs even while the UI is hidden. Keep a short history
       // so the sleep timer can still report its exact earlier cut-off.
       clock(ctx.currentTime-30)
       while(!closed && planned<duration && (planned===0 || next-ctx.currentTime<9)) {
-        const run=segmentAt(offset,planned,source.length,source.block,loop)
-        const n=Math.min(duration-planned,run.frames)
-        if(n<=0) throw new Error('分段播放位置异常')
-        reserved=offset+planned+n
+        // Keep accounting, bookmarks and the loop itself on the source
+        // clock. Only the bounded window submitted to the device is converted.
+        const n=convert?convert.count(planned):Math.min(duration-planned,
+          segmentAt(offset,planned,source.length,source.block,loop).frames)
+        if(n<=0)throw new Error('分段播放位置异常')
+        reserved=offset+planned+n+(convert?.guard??0)
         waiting.add(ticket)
-        if (loop && run.start<loop.b && loop.b-run.start<=sr*12 && turnsAt(offset+planned,loop)<(loop.limit??Infinity)) {
-          // Prefetch the return path ahead of playback. Retain the actual mix
-          // so evicting the A-1 or B-1 pages never causes late splice work.
-          if (loop.fade>=2 && !splice) splice=await source.seam(loop)
-          if(closed) return
-          await source.page(Math.floor(loop.a/source.block))
-          if(closed)return
-        }
-        const data=run.seam?splice!:await source.page(Math.floor(run.start/source.block))
-        if(closed) return
+        const {data,from,count}=convert?await convert.windowAt(planned,n,fetchRun):await fetchRun(planned)
+        if(closed)return
         waiting.delete(ticket)
-        if (!data) throw new Error('接缝缓存不可用')
-        const from=run.seam?run.start-loop!.b+loop!.fade:run.start%source.block
         const node=ctx.createBufferSource()
         node.buffer=data
         node.connect(gain)
-        if (!planned || next<ctx.currentTime) {
+        // If the following page arrives in time, cancel the provisional
+        // release before it can touch a single sample. On actual starvation
+        // fade the resumed page in, without advancing through the lost time.
+        const recovering=releaseAt!==undefined && ctx.currentTime>=releaseAt
+        if(releaseAt!==undefined && !recovering)gain.gain.cancelScheduledValues(releaseAt)
+        releaseAt=undefined
+        const late=next<ctx.currentTime
+        if (!planned || late) {
           // Page zero is primed. A fresh start can use a short lead, while
           // seeks and recovery from a late read keep the longer runway.
           const lead=!planned && !offset && !loop && preview===undefined ? .015 : .045
           next=Math.ceil((ctx.currentTime+lead)*ctx.sampleRate)/ctx.sampleRate
-          if(!planned) {
-            gain.gain.setValueAtTime(0,next)
-            gain.gain.linearRampToValueAtTime(1,next+.006)
-          }
         }
-        nodes.add(node)
+        if(!planned || late || recovering) {
+          gain.gain.setValueAtTime(0,next)
+          gain.gain.linearRampToValueAtTime(1,next+.006)
+        }
         const last=planned+n>=duration
         node.onended=()=>{
           node.disconnect();nodes.delete(node)
           if(last && !closed) end()
         }
+        node.start(next,from/data.sampleRate,convert?count/data.sampleRate:n/sr)
+        nodes.add(node)
         played.push({start:planned,frames:n,when:next})
-        node.start(next,from/sr,n/sr)
         planned+=n
         next+=n/sr
         node.stop(next)
+        if(!last && n>sr*.012 && typeof gain.gain.cancelScheduledValues==='function') {
+          releaseAt=next-.006
+          gain.gain.setValueAtTime(1,releaseAt)
+          gain.gain.linearRampToValueAtTime(0,next)
+        }
         if (preview && last) {
           gain.gain.setValueAtTime(1,next-Math.min(.02,preview/sr/3))
           gain.gain.linearRampToValueAtTime(0,next)
@@ -364,8 +518,10 @@ export function scheduleStream(
     adopt(nextLoop) {
       // Analysis may finish during an awaited page read. Never replace audio
       // already scheduled, nor shrink the boundary inside an in-flight read.
-      if(closed || preview!==undefined || !loop || loop.a!==0 || loop.b!==source.length ||
-        loop.limit!==undefined || nextLoop.limit!==undefined || reserved>=nextLoop.b-nextLoop.fade)
+      if(closed || preview!==undefined || !loop ||
+        loop.limit!==undefined || nextLoop.limit!==undefined || reserved>=nextLoop.b-nextLoop.fade ||
+        reserved>=loop.b-loop.fade || splice ||
+        (loop.fade>0 && loop.b-reserved<=sr*12))
         return false
       loop=nextLoop
       return true

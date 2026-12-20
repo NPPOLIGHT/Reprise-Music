@@ -71,7 +71,11 @@ def check(out,initial,previous):
     require(version==package['version'],'Version mismatch')
     perms=set(re.findall(r"uses-permission: name='([^']+)'",manifest))
     require(perms=={'android.permission.FOREGROUND_SERVICE',
-                    'android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK'},'Unexpected Android permissions')
+                    'android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK',
+                    'android.permission.READ_MEDIA_AUDIO',
+                    'android.permission.READ_EXTERNAL_STORAGE'},'Unexpected Android permissions')
+    require(re.search(r"uses-permission: name='android.permission.READ_EXTERNAL_STORAGE' maxSdkVersion='32'",manifest),
+            'Legacy read access must stop at API 32')
     if previous:
         old,prior,_,_=apk_info((ROOT/previous).resolve())
         require(old==cert and prior<code,'APK cannot update the previous test build')

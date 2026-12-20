@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 import sys
+from local_fixture import seed
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -43,7 +44,7 @@ def run(browser, source, case):
     page.on('pageerror',lambda e:errors.append(str(e)))
     page.add_init_script(PROBE)
     page.goto(source.resolve().as_uri())
-    page.wait_for_selector('#dock[aria-busy=false]')
+    seed(page)
     page.wait_for_function("()=>meter.context.state==='suspended'")
     if compact:
         page.locator('#expand').tap()

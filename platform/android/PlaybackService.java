@@ -10,6 +10,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.ServiceInfo;
+import android.graphics.Bitmap;
 import android.media.AudioAttributes;
 import android.media.AudioFocusRequest;
 import android.media.AudioManager;
@@ -37,6 +38,17 @@ public final class PlaybackService extends Service {
     private final PlaybackFocus focus=new PlaybackFocus();
     private String published="";
     private final Runnable expirePause=() -> endSession();
+    // The outgoing track can publish "paused" immediately before the
+    // next load. Hold the service (never audio focus) across this handoff.
+    private final Runnable demote=()->{
+        if(ending || player.preparing || player.state.optBoolean("playing") || focus.waiting())return;
+        stopForeground(STOP_FOREGROUND_DETACH);
+        foreground=false;
+    };
+    private final Runnable abandonEmpty=()->{
+        if(!player.preparing && !player.state.has("mediaId"))endSession();
+    };
+    boolean active(){return !ending;}
     private final Runnable deadline=() -> player.command("deadline");
     private long lastDeadline;
     private final BroadcastReceiver noisy=new BroadcastReceiver() {
@@ -91,13 +103,12 @@ public final class PlaybackService extends Service {
         Intent intent=new Intent(this,PlaybackService.class).setAction(action);
         return PendingIntent.getService(this,code,intent,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
     }
-    private Notification notification(boolean playing,String title,String artist) {
-        Intent open=new Intent(this,PlayerActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        PendingIntent content=PendingIntent.getActivity(this,0,open,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
-        return new Notification.Builder(this,CHANNEL)
+    private Notification notification(boolean playing,String title,String artist,String album,Bitmap art) {
+        Notification.Builder note=new Notification.Builder(this,CHANNEL)
                 .setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken())
                           .setShowActionsInCompactView(0,1,2))
-                .setContentTitle(title).setContentText(artist).setContentIntent(content)
+                .setContentTitle(title).setContentText(artist).setContentIntent(player.controls.open)
+                .setShowWhen(false)
                 .setCategory(Notification.CATEGORY_TRANSPORT).setOngoing(playing)
                 .setVisibility(Notification.VISIBILITY_PUBLIC).setOnlyAlertOnce(true)
                 .setSmallIcon(android.R.drawable.ic_media_play)
@@ -105,8 +116,41 @@ public final class PlaybackService extends Service {
                 .addAction(android.R.drawable.ic_media_previous,"上一首",commandIntent("previous",1))
                 .addAction(playing?android.R.drawable.ic_media_pause:android.R.drawable.ic_media_play,
                         playing?"暂停":"播放",commandIntent(playing?"pause":"play",2))
-                .addAction(android.R.drawable.ic_media_next,"下一首",commandIntent("next",3))
-                .build();
+                .addAction(android.R.drawable.ic_media_next,"下一首",commandIntent("next",3));
+        if(!album.isEmpty())note.setSubText(album);
+        if(art!=null)note.setLargeIcon(art);
+        return note.build();
+    }
+
+    // Android 13+ and Bluetooth controllers primarily use the session.
+    // Older system cards read the same fields from the MediaStyle notification.
+    private Notification card(JSONObject s,Bitmap image) {
+        String title=s.optString("title","余韵"),artist=s.optString("artist"),album=s.optString("album");
+        MediaMetadata.Builder metadata=new MediaMetadata.Builder()
+                .putString(MediaMetadata.METADATA_KEY_MEDIA_ID,s.optString("mediaId"))
+                .putString(MediaMetadata.METADATA_KEY_TITLE,title)
+                .putString(MediaMetadata.METADATA_KEY_ARTIST,artist)
+                .putString(MediaMetadata.METADATA_KEY_ALBUM,album)
+                .putLong(MediaMetadata.METADATA_KEY_DURATION,Math.max(0,s.optLong("duration")));
+        if(image!=null)metadata.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART,image)
+                .putBitmap(MediaMetadata.METADATA_KEY_ART,image);
+        session.setMetadata(metadata.build());
+        return notification(s.optBoolean("playing"),title,artist,album,image);
+    }
+
+    private Notification card(JSONObject s) {
+        Bitmap image=player.controls.artwork.image();
+        if(image!=null)try {return card(s,image);}
+        catch(RuntimeException incompatible){ /* retain text controls without artwork */ }
+        return card(s,null);
+    }
+
+    // A late thumbnail must not rewind the session clock, acquire focus,
+    // restart a stopped service or extend a pause/call timeout.
+    void artworkChanged() {
+        if(ending || published.isEmpty())return;
+        try {notifications.notify(ID,card(player.state));}
+        catch(RuntimeException unavailable){ /* optional card refresh */ }
     }
     private boolean promote(Notification note) {
         try {
@@ -122,13 +166,42 @@ public final class PlaybackService extends Service {
             return false;
         }
     }
+    void preparing() {
+        if(ending)return;
+        handler.removeCallbacks(abandonEmpty);
+        handler.removeCallbacks(demote);
+        handler.removeCallbacks(expirePause);
+        if (player.state.optBoolean("playing") && foreground)return;
+        // Expose pause immediately. Android 13+ derives its buttons from
+        // the session, even if the old notification still shows Play.
+        published="";
+        session.setPlaybackState(new PlaybackState.Builder()
+                .setActions(PlaybackState.ACTION_PAUSE|PlaybackState.ACTION_STOP|
+                    PlaybackState.ACTION_SKIP_TO_NEXT|PlaybackState.ACTION_SKIP_TO_PREVIOUS)
+                .setState(PlaybackState.STATE_BUFFERING,PlaybackState.PLAYBACK_POSITION_UNKNOWN,0f)
+                .build());
+        Notification note=notification(true,"余韵","正在准备播放","",null);
+        if(!foreground)promote(note);
+        else try {notifications.notify(ID,note);} catch(RuntimeException ignored) {}
+    }
+    void preparationFinished() {
+        if(ending || player.state.optBoolean("playing"))return;
+        if(!player.state.has("mediaId")) {
+            handler.removeCallbacks(abandonEmpty);
+            handler.postDelayed(abandonEmpty,1500);
+            return;
+        }
+        published="";
+        sync();
+    }
     @Override public int onStartCommand(Intent intent,int flags,int id) {
         if (intent!=null && intent.getAction()!=null) {
             String action=intent.getAction();
-            if ("toggle".equals(action))action=player.state.optBoolean("playing")?"pause":"play";
+            if ("toggle".equals(action))action=player.preparing || player.state.optBoolean("playing")?"pause":"play";
             boolean starting="play".equals(action)||"next".equals(action)||"previous".equals(action)||action.startsWith("car:");
+            if(starting){handler.removeCallbacks(demote);handler.removeCallbacks(abandonEmpty);}
             if (!foreground && starting) {
-                if (!promote(notification(true,"余韵","正在准备播放"))) return START_NOT_STICKY;
+                if (!promote(notification(true,"余韵","正在准备播放","",null))) return START_NOT_STICKY;
                 handler.removeCallbacks(expirePause);
                 handler.postDelayed(expirePause,120000);
             }
@@ -136,8 +209,12 @@ public final class PlaybackService extends Service {
             player.command(action);
             if ("stop".equals(intent.getAction())) endSession();
         } else {
-            if (!promote(notification(true,"余韵","正在播放"))) return START_NOT_STICKY;
-            sync();
+            if (player.preparing && !player.state.optBoolean("playing")) preparing();
+            else {
+                if (!promote(notification(true,"余韵","正在播放","",null))) return START_NOT_STICKY;
+                if(!player.state.has("mediaId"))preparationFinished();
+                else sync();
+            }
         }
         return START_NOT_STICKY;
     }
@@ -146,26 +223,32 @@ public final class PlaybackService extends Service {
         focus.cancelResume();
         if (!player.state.optBoolean("playing")) sync();
     }
+    boolean canOutput() {
+        return !ending && foreground && player.state.optBoolean("playing") &&
+                (player.state.optBoolean("mix") || (focus.held && !focus.waiting()));
+    }
     void sync() {
         if (ending) return;
         JSONObject s=player.state;
         boolean play=s.optBoolean("playing");
+        if(!play && player.preparing) {
+            if(!focus.waiting())releaseFocus();
+            preparing();
+            return;
+        }
+        if(play)handler.removeCallbacks(demote);
         boolean mixing=s.optBoolean("mix");
         if (focus.shouldRelease(play,mixing)) releaseFocus();
         boolean interrupted=!play && focus.waiting();
-        String title=s.optString("title","余韵");
-        String artist=s.optString("artist","");
-        long position=s.optLong("position");
-        long duration=s.optLong("duration");
-        String key=title+"\n"+artist+"\n"+duration+"\n"+play+"\n"+interrupted;
+        long duration=Math.max(0,s.optLong("duration"));
+        long position=Math.max(0,s.optLong("position"));
+        if(duration>0)position=Math.min(duration,position);
+        String key=s.optString("mediaId")+"\n"+s.optString("title")+"\n"+s.optString("artist")+"\n"+
+                s.optString("album")+"\n"+duration+"\n"+play+"\n"+interrupted;
         if (!published.equals(key) || (play && !foreground)) {
             published=key;
             player.widget();
-            session.setMetadata(new MediaMetadata.Builder()
-                    .putString(MediaMetadata.METADATA_KEY_TITLE,title)
-                    .putString(MediaMetadata.METADATA_KEY_ARTIST,artist)
-                    .putLong(MediaMetadata.METADATA_KEY_DURATION,duration).build());
-            Notification note=notification(play,title,artist);
+            Notification note=card(s);
             handler.removeCallbacks(expirePause);
             if (play) {
                 if (!promote(note)) return;
@@ -175,8 +258,8 @@ public final class PlaybackService extends Service {
                 notifications.notify(ID,note);
                 handler.postDelayed(expirePause,600000);
             } else {
-                stopForeground(STOP_FOREGROUND_DETACH);
-                foreground=false;
+                handler.removeCallbacks(demote);
+                if(foreground)handler.postDelayed(demote,1500);
                 notifications.notify(ID,note);
                 handler.postDelayed(expirePause,120000);
             }
@@ -186,6 +269,7 @@ public final class PlaybackService extends Service {
             if (!focus.held) player.command("focusDenied");
         }
 
+        if(play)player.grantOutput();
         long actions=PlaybackState.ACTION_PLAY_PAUSE|PlaybackState.ACTION_PLAY|PlaybackState.ACTION_PAUSE|
                 PlaybackState.ACTION_SKIP_TO_NEXT|PlaybackState.ACTION_SKIP_TO_PREVIOUS|
                 PlaybackState.ACTION_SEEK_TO|PlaybackState.ACTION_STOP|PlaybackState.ACTION_PLAY_FROM_MEDIA_ID|PlaybackState.ACTION_PLAY_FROM_SEARCH;
@@ -212,11 +296,14 @@ public final class PlaybackService extends Service {
         handler.removeCallbacksAndMessages(null);
         unregisterReceiver(noisy);
         releaseFocus();
-        session.setActive(false);
-        PlaybackWidget.show(this,player.state.optString("title","余韵"),"已暂停",false);
-        notifications.cancel(ID);
-        player.service=null;
-        player.releaseIfUnused();
+        if(player.service==this) {
+            session.setActive(false);
+            player.controls.idle();
+            PlaybackWidget.show(this,player.state.optString("title","余韵"),"已暂停",false);
+            notifications.cancel(ID);
+            player.service=null;
+            player.releaseIfUnused();
+        }
         super.onDestroy();
     }
     @Override public IBinder onBind(Intent intent) { return null; }

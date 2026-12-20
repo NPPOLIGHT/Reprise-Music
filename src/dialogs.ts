@@ -1,4 +1,5 @@
 import {createElement,Ellipsis,ArrowUp,ArrowDown,GripVertical,ListPlus,Plus,ChevronRight,Trash2,Pencil,CheckSquare,Settings2,FileMusic,RefreshCw,FolderPlus,Disc3 as Note,Headphones,AudioLines,ArrowRightLeft,Save,Download,Upload,SlidersHorizontal} from 'lucide'
+import {markSheet,removeSheet} from './bottom-sheets.ts'
 import {icon,message} from './ui.ts'
 
 const glyphs={more:Ellipsis,up:ArrowUp,down:ArrowDown,grip:GripVertical,next:ListPlus,plus:Plus,
@@ -20,6 +21,9 @@ export function action(label:string,glyph:Glyph,fn:()=>unknown,id='',small=false
 }
 
 export function sheet(id:string,title:string,content='') {
+  // A quick reopen must never leave stale input IDs in front of this sheet.
+  const previous=document.getElementById(id)
+  if(previous instanceof HTMLDialogElement && !previous.open && previous.classList.contains('utility'))previous.remove()
   const dialog=document.createElement('dialog')
   dialog.id=id;dialog.className='toolbox utility'
   const head=document.createElement('div')
@@ -35,8 +39,9 @@ export function sheet(id:string,title:string,content='') {
   body.className='panelBody'
   body.innerHTML=content // Only local template literals. User text uses textContent.
   dialog.append(head,body)
+  markSheet(dialog)
   document.body.append(dialog)
-  dialog.onclose=()=>dialog.remove()
+  dialog.onclose=()=>removeSheet(dialog)
   dialog.onclick=e=>{
     const r=dialog.getBoundingClientRect()
     if(e.target===dialog && (e.clientX<r.left || e.clientX>r.right || e.clientY<r.top || e.clientY>r.bottom))

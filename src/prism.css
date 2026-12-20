@@ -1,6 +1,6 @@
 /* The gradient moves inside a masked border. It never passes over a glyph. */
 html[data-theme=prism] {
-  --prism-angle:0deg;--ribbon-phase:0;
+  --prism-angle:0deg;
   color-scheme:dark; --ink:#f5f7ff;--tone:#b8bac2;--dim:#aaaab4;--red:#79edff;
   --bg:#040405;--line:#ffffff1b;--control:#ffffff0d;--panel:#141416;--rail:#ffffff2b;
   --glass:linear-gradient(160deg,#171719fe,#0e0e10fe 72%);
@@ -34,7 +34,7 @@ html[data-theme=prism] {
 [data-theme=prism] .range {background:linear-gradient(90deg,#5bcdfc,#92f7ff var(--level),var(--rail) var(--level)) center/100% 3px no-repeat}
 [data-theme=prism] :is(.mode,#prev,#next,#queue,#play,#editPlay) {border-radius:50%}
 [data-theme=prism] :is(.button,aside nav .active,#prev,#next,#queue,#play,#editPlay,.mode,.themePicker,.quick .icon,.sleepTrigger) {
-  position:relative;isolation:isolate;border:0;backdrop-filter:blur(18px);
+  position:relative;isolation:isolate;border:0;backdrop-filter:none;
   color:#f2f7ff;background:var(--glass);
   box-shadow:0 2px 6px #04061226;
   text-shadow:none;
@@ -44,9 +44,7 @@ html[data-theme=prism] {
   padding:var(--prism-edge);opacity:calc(.93 + var(--kick,0)*.07);
   background-image:var(--near-stars,none),var(--far-stars,none),conic-gradient(from calc(var(--prism-angle) + var(--lead,0deg)),var(--rainbow));
   background-size:192px 48px,192px 48px,100% 100%;
-  background-position:
-    calc(384px * var(--ribbon-phase,0) + var(--sky-offset,0px)) calc(48px * var(--ribbon-phase,0) + var(--sky-offset,0px)),
-    calc(-192px * var(--ribbon-phase,0)) calc(96px * var(--ribbon-phase,0)),center;
+  background-position:var(--sky-offset,0px) var(--sky-offset,0px),0 0,center;
   -webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);
   -webkit-mask-composite:xor;mask-composite:exclude;
 }
@@ -101,6 +99,24 @@ html[data-theme=prism] {
   [data-theme=prism] .expanded .buttons .icon:not(#play) svg,[data-theme=prism] .mode svg:last-of-type {width:20px;height:20px}
   [data-theme=prism] .expanded .timeline {margin-top:0}
   [data-theme=prism] .record {width:min(66vw,calc(100dvh - 406px),390px)}
+}
+/* Keep the phone's rotating art and spectrum out of the blur pass. The
+   static light around the disc only needs an opacity change on a beat. */
+@media(max-width:745px) and (pointer:coarse) {
+  html[data-theme=prism] #detail .record {filter:none}
+  html[data-theme=prism] #detail .record::before {
+    content:"";position:absolute;inset:-14%;pointer-events:none;opacity:0;
+    background:radial-gradient(circle,transparent 48%,#b8ced331 56%,transparent 69%);
+    transition:opacity .2s ease-out
+  }
+  html[data-theme=prism] .reacting #detail .record::before {opacity:calc(.26 + var(--kick,0)*.74)}
+  html[data-theme=prism] #detail .backdrop {
+    inset:37.5%;transform:scale(5);filter:blur(18px) saturate(2)
+  }
+  html[data-theme=prism] #library .toolbar {background:#060607ed;backdrop-filter:none}
+  html[data-theme=prism] #dock {backdrop-filter:none}
+}
+@media(max-width:745px) {
   [data-theme=prism] #open {border-radius:50%;width:34px;height:34px;min-height:34px}
   [data-theme=prism] #open svg {width:17px;height:17px}
   [data-theme=prism] .quick {column-gap:6px}
@@ -117,27 +133,41 @@ html[data-theme=prism] {
 .edgeLane {position:absolute;inset:17px;pointer-events:none}
 [data-theme=prism] .actions button.active {color:var(--red)}
 
-/* The rail keeps the native, focusable range input and its full hit area.
-   Complete and unplayed portions share one sky underneath the thumb. */
+/* Keep the input, its keyboard focus, thumb and complete hit area above
+   an independent, tightly clipped strip. Outside Prism the wrapper is inert. */
+.railSlot {display:contents}
+html[data-theme=prism] .railSlot {
+  display:block;position:relative;min-width:0;--band:6px;
+  --rail-color:linear-gradient(90deg,#1c91af,#3964c5,#7544bb,#a543bd,#c34987,#ca664f,#8570be,#355eb3,#1c91af)
+}
+html[data-theme=prism] .timeline .railSlot {width:100%;max-width:530px;--band:9px}
+html[data-theme=prism] .volume .railSlot {--band:8px}
+html[data-theme=prism] #effects .railSlot {--band:12px}
+html[data-theme=prism] :is(.volume,#effects) .railSlot {
+  --rail-color:linear-gradient(90deg,#27e6dd,#5475ff,#a050e2,#e2569b,#ffb466,#27e6dd)
+}
+html[data-theme=prism] #looks .railSlot {margin-top:4px}
+html[data-theme=prism] #looks .panelBody .railSlot>.range {margin:0}
+html[data-theme=prism] #looks .railSlot:has(#edgeWidth) {--band:25px;margin:5px 0 12px}
+html[data-theme=prism] #coverEditor .railSlot {flex:1}
+html[data-theme=prism] .fadeTrack .railSlot {flex:1;margin:0 2px}
+html[data-theme=prism] body .railSlot>input.range[type=range] {
+  display:block;position:relative;z-index:1;padding:0;margin:0;border:0;background:none;
+  --shade-rail:linear-gradient(90deg,transparent var(--level,0%),#0c0d19c7 var(--level,0%));
+  --ribbon:var(--shade-rail),var(--near-stars,none) 0 0/192px 48px,
+    var(--far-stars,none) 0 0/192px 48px,var(--rail-color) 0 0/192px 100%;
+}
+html[data-theme=prism] body .railSlot[data-rim]>input.range[type=range] {--ribbon:var(--shade-rail)}
 html[data-theme=prism] #dock #progress,
 html[data-theme=prism] #looks #edgeWidth {
-  --band:9px;--knob:18px;
-  --star-path:calc(384px * var(--ribbon-phase,0)) calc(48px * var(--ribbon-phase,0));
-  --haze-path:calc(-192px * var(--ribbon-phase,0)) calc(96px * var(--ribbon-phase,0));
-  --mark:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23563796' stroke-width='2'%3E%3Cpath d='M6.5 7a5 5 0 1 0 0 10c4 0 7-10 11-10a5 5 0 1 1 0 10c-4 0-7-10-11-10Z'/%3E%3C/svg%3E");
-  --rail-color:linear-gradient(90deg,#1c91af,#3964c5,#7544bb,#a543bd,#c34987,#ca664f,#8570be,#355eb3,#1c91af);
-  --ribbon:linear-gradient(90deg,transparent var(--level,0%),#0c0d19c7 var(--level,0%)) center/100% 100% no-repeat,
-    var(--near-stars,none) var(--star-path)/192px 48px repeat,
-    var(--far-stars,none) var(--haze-path)/192px 48px repeat,
-    var(--rail-color) calc(var(--ribbon-phase,0) * 352px) center/352px 100% repeat-x;
-  padding:0;background:transparent;border:none;min-width:0;
+  --knob:18px;
+  /* Paint both contours in one viewBox. Fractional thumb positions can
+     round a CSS disc and its separately centred glyph to different pixels. */
+  --mark:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Ccircle cx='20' cy='20' r='20' fill='%23fbfbff'/%3E%3Cpath d='M14.5 15a5 5 0 1 0 0 10c4 0 7-10 11-10a5 5 0 1 1 0 10c-4 0-7-10-11-10Z' fill='none' stroke='%23563796' stroke-width='2.4'/%3E%3C/svg%3E") center/100% 100% no-repeat;
 }
-html[data-theme=prism] #looks #edgeWidth {
-  --band:25px;--knob:30px;height:34px;min-height:34px;
-  margin:5px 0 12px;
-}
+html[data-theme=prism] #looks #edgeWidth {--knob:30px;height:34px;min-height:34px}
 html[data-theme=prism] #looks #edgeValue {color:var(--red);font-variant-numeric:tabular-nums}
-html[data-theme=prism] :is(#dock #progress,#looks #edgeWidth)::-webkit-slider-runnable-track {
+html[data-theme=prism] .railSlot>.range::-webkit-slider-runnable-track {
   background:var(--ribbon);height:var(--band);border-radius:999px;
   box-shadow:inset 0 0 0 1px #e3edff19;
 }
@@ -145,20 +175,64 @@ html[data-theme=prism] :is(#dock #progress,#looks #edgeWidth)::-webkit-slider-th
   -webkit-appearance:none;appearance:none;
   margin-top:calc((var(--band) - var(--knob))/2);
   width:var(--knob);height:var(--knob);border-radius:50%;border:0;
-  background:#fbfbff var(--mark) center/64% 64% no-repeat;
+  background:var(--mark);
   box-shadow:0 0 0 1px #17102333,0 2px 9px #0504116b;
 }
-html[data-theme=prism] :is(#dock #progress,#looks #edgeWidth)::-moz-range-track {
+html[data-theme=prism] .railSlot>.range::-moz-range-track {
   background:var(--ribbon);height:var(--band);border-radius:999px;
 }
 html[data-theme=prism] :is(#dock #progress,#looks #edgeWidth)::-moz-range-thumb {
   width:var(--knob);height:var(--knob);border-radius:50%;border:0;
-  background:#fbfbff var(--mark) center/64% 64% no-repeat;
+  background:var(--mark);
+}
+@media(max-width:929px){
+  html[data-theme=prism] .volume .railSlot {display:none}
 }
 @media(max-width:745px){
-  html[data-theme=prism] body:not(.expanded) #dock #progress {--band:5px;--knob:10px;--mark:none}
-  html[data-theme=prism] .expanded #dock #progress {--band:11px;--knob:21px}
+  html[data-theme=prism] .timeline .railSlot {max-width:none;--band:5px}
+  html[data-theme=prism] .expanded .timeline .railSlot {--band:11px}
+  html[data-theme=prism] body:not(.expanded) #dock #progress {--knob:10px;--mark:#fbfbff}
+  html[data-theme=prism] .expanded #dock #progress {--knob:21px}
 }
-@media(prefers-reduced-motion:reduce) {
-  html[data-theme=prism] body {--ribbon-phase:0!important}
+@media(max-width:700px) and (max-height:819px) {
+  html[data-theme=prism] .fadeTrack .railSlot {margin:0}
+}
+
+/* A common pair of star textures is only composited through these small
+   stationary windows. Each window has its own offset into the same tile. */
+html[data-theme=prism] body [data-rim]::before {content:none!important}
+.rimWindow {display:none}
+html[data-theme=prism] [data-rim]>.rimWindow {
+  display:block;position:absolute;inset:0;z-index:1;pointer-events:none;
+  padding:var(--prism-edge);border-radius:inherit;overflow:hidden;
+  -webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);
+  -webkit-mask-composite:xor;mask-composite:exclude
+}
+html[data-theme=prism] .sleeve[data-rim]>.rimWindow {z-index:2;inset:calc(-1 * var(--prism-edge))}
+html[data-theme=prism] [data-rim]>.rimWindow>i {
+  display:block;position:absolute;inset:0;pointer-events:none;
+  background-image:var(--near-stars,none),var(--far-stars,none),conic-gradient(from var(--lead,0deg),var(--rainbow));
+  background-size:192px 48px,192px 48px,100% 100%;
+  background-position:var(--sky-offset,0px) var(--sky-offset,0px),0 0,center
+}
+html[data-theme=prism] [data-rim]:not([data-rim=slide])>.rimWindow>i {
+  inset:50% auto auto 50%;width:var(--crop,162%);height:var(--crop,162%);transform:translate(-50%,-50%)
+}
+/* A circle stays within its original diameter at every rotation. */
+html[data-theme=prism] [data-rim=disc]>.rimWindow {--crop:102%}
+html[data-theme=prism] [data-rim=slide]>.rimWindow>i {
+  width:calc(100% + 192px);
+  background-image:var(--near-stars,none),var(--far-stars,none),linear-gradient(90deg,var(--rainbow));
+  background-size:192px 48px,192px 48px,192px 100%;
+  background-position:var(--sky-offset,0px) var(--sky-offset,0px),0 0,var(--sky-offset,0px) center
+}
+
+/* Share both star maps, the 192px seamless travel and the rim clock.
+   Only the thumb's unplayed shade follows the actual range value. */
+html[data-theme=prism] .railSlot[data-rim]>.rimWindow {
+  top:50%;bottom:auto;height:var(--band);margin-top:calc(var(--band) / -2);
+  padding:0;z-index:0;mask:none;-webkit-mask:none;border-radius:999px
+}
+html[data-theme=prism] .railSlot[data-rim]>.rimWindow>i {
+  background-image:var(--near-stars,none),var(--far-stars,none),var(--rail-color)
 }

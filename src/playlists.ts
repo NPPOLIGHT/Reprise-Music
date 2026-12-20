@@ -1,15 +1,17 @@
-import {readLists,LISTS,parseM3u,m3uText,preview,commitBundle,readBundle,exportBundle,type Strategy,type Playlist} from './transfer.ts'
+import {readLists,LISTS,parseM3u,m3uText,preview,matchHints,commitBundle,readBundle,exportBundle,type Strategy,type Playlist} from './transfer.ts'
 import {exportText,readTextFile} from './native.ts'
 import {action,description,sheet,promptText,confirmAction} from './dialogs.ts'
 import {forgetArt} from './playlist-art.ts'
 import {byId,input,select,message,time} from './ui.ts'
 import type {Profile} from './profiles.ts'
 import type {Entry} from './loader.ts'
-import {externalOnly,ref} from './catalog.ts'
+import {ref} from './catalog.ts'
+import {unsupportedLink} from './unsupported.ts'
 
 function showConflicts(delta:ReturnType<typeof preview>,entries:Entry[]) {
   const decisions=new Map<string,Strategy>()
   const list=byId('conflicts')
+  list.replaceChildren()
   const titles=new Map(entries.map(e=>[ref(e),e.name]))
   const info=(p:Profile)=>{
     const lines=p.presets.map(({name,selection:s,rate})=>
@@ -59,33 +61,47 @@ export class Playlists {
   constructor(all:()=>Entry[],changed:(transfer:boolean)=>void,liked:()=>string[],display:()=>void) {
     this.all=all;this.changed=changed;this.liked=liked;this.display=display
   }
-  save() {
+  save(onSaved?:()=>void) {
     localStorage.setItem(LISTS,JSON.stringify(this.values))
+    onSaved?.()
     this.changed(false)
   }
   create(ids:string[]=[],name='') {
-    promptText('新建歌单',name,n=>{
-      if(this.values.some(p=>p.name===n)) throw new Error('已有同名歌单。')
-      this.values.push({name:n,ids:[...new Set(ids)]})
-      this.selected=n;this.save();this.display()
-    })
+    promptText('新建歌单',name,n=>this.createNamed(n,ids))
   }
-  add(tracks:Entry[]) {
+  createNamed(name:string,ids:string[],open=true) {
+    if(this.values.some(p=>p.name===name))throw new Error('已有同名歌单。')
+    if(this.values.length>=1000||ids.length>50000)throw new Error('已超出歌单容量。')
+    const list={name,ids:[...new Set(ids)]}
+    this.values.push(list)
+    try {this.save()}
+    catch {this.values.pop();throw new Error('保存歌单失败，请检查剩余空间。')}
+    if(open)this.open(list)
+  }
+  add(tracks:Entry[],onAdded?:()=>void) {
     const ids=tracks.map(ref)
     if(!this.values.length) {this.create(ids);return}
     const {body,close}=sheet('choosePlaylist','加入歌单')
     for(const list of this.values){
       body.append(action(list.name,'next',()=>{
-        const original=list.ids.length
-        list.ids=[...new Set([...list.ids,...ids])]
-        this.save();close();message('新增 '+(list.ids.length-original)+' 首，重复项已略过。')
+        const original=list.ids
+        list.ids=[...new Set([...original,...ids])]
+        // Keep batch selection until storage succeeds. Creating a new playlist
+        // already resets selection when the newly saved list opens.
+        try {this.save(onAdded)}
+        catch (err) {list.ids=original;throw err}
+        close();message('新增 '+(list.ids.length-original.length)+' 首，重复项已略过。')
       }))
     }
     body.append(action('新建歌单','plus',()=>{close();this.create(ids)}))
   }
   remove(ids:string[]) {
     if(!this.shown) return
-    this.shown.ids=this.shown.ids.filter(id=>!ids.includes(id));this.save()
+    const before=this.shown.ids
+    const removed=new Set(ids)
+    this.shown.ids=before.filter(id=>!removed.has(id))
+    try {this.save()}
+    catch {this.shown.ids=before;throw new Error('未能保存歌单，已撤回移除操作。')}
   }
   order(ids:string[]) {
     if(!this.shown)return
@@ -107,21 +123,27 @@ export class Playlists {
     bar.append(action('新建','plus',()=>{close();this.create()},'newList'),
       action('导入 M3U8','upload',()=>{close();this.readM3u()},'readM3u'))
     body.append(bar)
-    if(!this.values.length) description(body,'从歌曲旁的更多菜单添加歌曲，也可以在曲库中批量选择。')
+    if(!this.values.length) description(body,'新建歌单后可以直接添加歌曲，也可以长按曲库中的歌曲多选。')
     for(const p of this.values){
       const row=document.createElement('div')
       row.className='listCard'
-      const available=p.ids.filter(k=>map.get(k)&&!map.get(k)?.missing).length
-      const external=p.ids.filter(k=>{const e=map.get(k);return e&&!e.missing&&externalOnly(e)}).length
+      const entries=p.ids.map(k=>map.get(k))
+      const offline=entries.filter(e=>!e||e.missing).length
+      const unsupported=unsupportedLink(entries)
       const btn=document.createElement('button')
       btn.type='button';btn.className='playlistName'
       const title=document.createElement('strong'),count=document.createElement('small')
       title.textContent=p.name
-      count.textContent=p.ids.length+' 首'+(available!==p.ids.length?' · '+(p.ids.length-available)+' 首离线':'')+
-        (external?' · '+external+' 首格式不支持':'')
+      count.textContent=p.ids.length+' 首'+(offline?' · '+offline+' 首离线':'')
       btn.append(title,count)
       btn.onclick=()=>{close();this.open(p)}
-      row.append(btn,action('重命名','edit',()=>this.rename(p,close),'',true),
+      if(unsupported) {
+        const info=document.createElement('div')
+        info.className='playlistInfo'
+        info.append(btn,unsupported)
+        row.append(info)
+      } else row.append(btn)
+      row.append(action('重命名','edit',()=>this.rename(p,close),'',true),
         action('导出 M3U8','download',()=>this.writeM3u(p),'',true),
         action('删除歌单','trash',()=>confirmAction('删除歌单','只移除「'+p.name+'」，保留全部歌曲文件。',()=>{
           this.values=this.values.filter(x=>x!==p)
@@ -167,10 +189,15 @@ export class Playlists {
     },'exportBundle'),action('导入并预览','upload',()=>{
       readTextFile('.json','选择余韵配置',text=>{
         const b=readBundle(text)
-        const delta=preview(b,this.all(),this.values)
+        const candidate=matchHints(b,this.all())
         close()
         const panel=sheet('importPreview','导入预览',`
-          <p id="matchCount"></p>
+          <p id="matchCount" aria-live="polite"></p>
+          <div id="hintOptions" hidden>
+            <p id="hintCount" aria-live="polite"></p>
+            <label class="check"><input id="useHints" type="checkbox">允许按歌曲信息关联不同文件</label>
+            <p class="fine">仅关联时长相差不超过 1 秒、曲名和歌手或完整歌曲文件名唯一匹配的录音。不同版本可能有时间偏移，导入后请试听。切换此项后请重新确认冲突处理。</p>
+          </div>
           <p class="fine" id="conflictHelp">展开可逐项查看和选择。合并会保留本机当前方案和已有歌词偏移，歌单按本机顺序追加新歌。采用导入版本会替换冲突项。</p>
           <div id="conflicts"></div>
           <label class="formLine">统一选择<select id="strategy">
@@ -180,15 +207,34 @@ export class Playlists {
           </select></label>
           <label class="check"><input id="useSettings" type="checkbox">同时采用外观与音效设置</label>
           <p class="fine">未匹配的方案将按摘要保留，补齐文件后生效。喜欢取并集。导入不会修改音乐文件。</p>`)
-        byId('matchCount').textContent='匹配 '+delta.matches+' 首 · 待重连 '+delta.unmatched+' 首 · 冲突 '+delta.conflicts.length+' 项'
-        const decisions=showConflicts(delta,this.all())
+        const use=input('useHints')
+        const count=candidate.links.size
+        use.disabled=!count
+        byId('hintOptions').hidden=!b.hints || !preview(b,this.all(),this.values).unmatched
+        let selected=b
+        let decisions:Map<string,Strategy>
+        const update=()=>{
+          selected=use.checked?candidate.bundle:b
+          const delta=preview(selected,this.all(),this.values)
+          byId('matchCount').textContent='匹配 '+delta.matches+' 首 · 待重连 '+delta.unmatched+' 首 · 冲突 '+delta.conflicts.length+' 项'
+          byId('hintCount').textContent='按歌曲信息关联 '+(use.checked?count:0)+' 首 · 可关联 '+count+' 首'
+          select('strategy').value='keep'
+          decisions=showConflicts(delta,this.all())
+        }
+        use.onchange=update
+        update()
         const footer=document.createElement('div')
         footer.className='toolsFoot'
         footer.append(action('取消','more',panel.close,'cancelTransfer'),action('确认导入','save',()=>{
-          commitBundle(b,select('strategy').value as Strategy,input('useSettings').checked,this.liked(),decisions)
+          if(use.checked) {
+            const now=matchHints(b,this.all()).links
+            if(now.size!==count || [...now].some(([id,target])=>candidate.links.get(id)!==target))
+              throw new Error('曲库已变化，请重新导入并预览。')
+          }
+          commitBundle(selected,select('strategy').value as Strategy,input('useSettings').checked,this.liked(),decisions)
           this.values=readLists()
           panel.close();this.changed(true)
-          message('导入完成，已按歌曲内容匹配。')
+          message(use.checked?'导入完成，按歌曲信息关联 '+count+' 首。':'导入完成，已按歌曲内容匹配。')
         },'applyTransfer'))
         panel.body.append(footer)
       })

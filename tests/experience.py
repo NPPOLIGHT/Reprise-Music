@@ -1,4 +1,4 @@
-"""End-to-end offline tests with two isolated local player profiles."""
+"""End-to-end offline tests with isolated local player profiles."""
 from pathlib import Path
 import io
 import json
@@ -6,6 +6,7 @@ import math
 import struct
 import subprocess
 import sys
+from local_fixture import main_menu,tracks
 import wave
 from playwright.sync_api import sync_playwright,expect
 
@@ -61,7 +62,7 @@ def update(field,val):
     item.fill(str(val))
     item.press('Tab')
 
-def begin(browser,local_name):
+def new_profile(browser):
     global p,find,click
     p=browser.new_page(viewport={'width':1270,'height':820})
     p.set_default_timeout(6500)
@@ -71,6 +72,9 @@ def begin(browser,local_name):
     settle()
     find=lambda i:p.locator('#'+i)
     click=lambda i:find(i).click()
+
+def begin(browser,local_name):
+    new_profile(browser)
     lrc={'name':local_name+'.lrc','mimeType':'text/plain','buffer':b'[00:00.00]zero\n[00:01.00]one\n[00:03.00]three\n[00:05.00]outro'}
     find('files').set_input_files([example(local_name,211),example('Tree',323),example('Broken sky',366),lrc])
     expect(find('title')).to_have_text(local_name)
@@ -85,7 +89,12 @@ def make_preset(title,a,b,repeat):
     click('save')
 
 def tools(which):
-    click('moreTools')
+    if which=='showLyrics':
+        click('expand');click('moreNow')
+    elif which in ('selectMany', 'exportM3u'):
+        if not find('contextRail').is_visible():click('moreTools')
+    else:
+        main_menu(p)
     click(which)
 
 def area(sel):
@@ -127,7 +136,7 @@ with sync_playwright() as pw:
     p.mouse.move(end[0],end[1]-10,steps=15)
     p.wait_for_timeout(280);p.mouse.up();p.wait_for_timeout(230)
     assert rows.first.get_attribute('title')=='Tree.wav',rows.all_text_contents()
-    click('moreTools')
+    if not find('contextRail').is_visible():click('moreTools')
     m3u=download('exportM3u')
     assert m3u.startswith(b'#EXTM3U') and m3u.count(b'#EXTINF')==2
     click('like')
@@ -194,19 +203,28 @@ with sync_playwright() as pw:
     click('cancel')
     tools('showLyrics')
     expect(find('lyricOffset')).to_have_value('100')
-    esc()
+    esc();click('collapse')
     expect(find('playlistRows')).to_be_visible()
     p.locator('#playlistRows .playlistRow').first.click()
     assert not p.locator('dialog[open]').count()
     assert p.locator('#songs .songButton').count()==2
     assert 'Renamed' in find('songs').inner_text()
-    click('moreTools')
+    main_menu(p)
     file_input('importM3u','copy.m3u8',m3u)
     expect(find('matchM3u')).to_contain_text('匹配 2 首')
     click('makeImported');click('confirmName')
     assert find('heading').inner_text()=='copy'
     print('Conflict preview, cancel, merge and path-independent import passed')
-    p.locator('aside button[data-view=demo]').click()
+    new_profile(browser)
+    album=tracks()
+    fields=b''
+    for key,value in [(b'TPE1',b'Ensemble'),(b'TALB',b'First Album')]:
+        field=bytes(1)+value
+        fields+=key+len(field).to_bytes(4,'big')+bytes(2)+field
+    for item in album:
+        item['buffer']=b'ID3'+bytes([3,0,0,0,0,0,len(fields)])+fields+item['buffer']
+    find('files').set_input_files(album)
+    expect(find('title')).to_have_text('潮汐之外')
     p.locator('#songs .songButton').first.click();settle()
     choice('mode','shuffle')
     first=find('title').text_content()
@@ -223,28 +241,37 @@ with sync_playwright() as pw:
     original=find('tracks').inner_text()
     click('close')
     p.reload();settle()
-    assert find('title').inner_text()=='凌晨快车'
+    find('files').set_input_files(album)
+    expect(find('title')).to_have_text('凌晨快车')
+    settle()
     assert find('mode').input_value()=='shuffle'
     click('queue');assert find('tracks').inner_text()==original;click('close')
     print('Shuffle, play-next and queue restore passed')
-    click('appearance')
+    tools('appearance')
     click('saver')
     assert p.locator('html').get_attribute('data-power')=='low'
     click('autoTheme');choice('nightTheme','lines');choice('dayTheme','lines')
     assert find('theme').input_value()=='lines'
     click('autoTheme');click('saver');esc()
-    tools('showEffects');choice('gainMode','album')
+    tools('showEffects')
+    p.locator('#outputsList button[data-current=true]').click()
+    expect(find('gainMode')).to_have_count(0)
     find('eq2').press('ArrowRight')
-    assert find('value2').inner_text()=='+1'
+    assert find('value2').inner_text()=='+0.5'
     click('flat');assert find('value2').inner_text()=='0'
+    click('backOutputs')
+    expect(find('normalize')).not_to_be_checked()
+    click('normalize')
+    expect(find('normalize')).to_be_checked()
+    click('normalize')
     esc()
-    click('stats')
+    tools('stats')
     find('calendar').locator('summary').click()
     assert find('calendarGrid').locator('button').count()>=28
     assert len(download('statExport'))>50
     for category in ['artist','album']:
         choice('rankBy',category)
-        expect(find('ranking')).to_contain_text('余韵' if category=='artist' else '循环试听集')
+        expect(find('ranking')).to_contain_text('Ensemble' if category=='artist' else 'First Album')
     click('statClear');esc()
     assert '回跳' in find('ranking').inner_text()
     click('statClear');click('confirmActionButton')
@@ -254,7 +281,7 @@ with sync_playwright() as pw:
     click('timer');update('minutes',0);update('seconds',3)
     click('noRanking');click('arm')
     p.locator("body.playing").wait_for(state="detached")
-    click('stats')
+    tools('stats')
     find('statTime').wait_for()
     p.wait_for_timeout(300)
     assert find('statTime').inner_text() in ['0 秒','不足 1 秒','1 秒']
@@ -285,8 +312,7 @@ with sync_playwright() as pw:
     expect(find('choiceText')).to_have_text('整曲保留',timeout=15000)
     assert p.evaluate('window.analysisCount')==1
     click('cancel')
-    p.locator('aside button[data-view=demo]').click()
-    p.locator('#songs .songButton').first.click()
+    p.locator('#songs .songButton[title="潮汐之外.mp3"]').click()
     expect(find('title')).to_have_text('潮汐之外')
     settle();click('play')
     count=p.evaluate('window.analysisCount')

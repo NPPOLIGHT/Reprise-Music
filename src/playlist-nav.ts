@@ -17,18 +17,30 @@ export function playlistNav(manager:Playlists,pictures:Covers,
   const head=document.createElement('div')
   const tray=document.createElement('div')
   tray.id='playlistRows'
+  // Keep the horizontal strip in its own scrollport. Moving it to a
+  // temporary rail used to lift every row by a full strip while opening.
+  const drawer=document.createElement('section')
+  drawer.id='drawerPlaylists'
+  const drawerHead=document.createElement('div'),drawerRows=document.createElement('div')
+  drawerRows.id='drawerRows'
+  drawer.setAttribute('aria-label','我的歌单')
+  drawer.append(drawerHead,drawerRows)
+  const vertical=()=>small.matches?drawerRows:tray
   const library=byId('library')
   const open=()=>manager.open(manager.shown??manager.values[0])
   const header=action('我的歌单','forward',()=>{
-    tray.hidden=!tray.hidden
-    header.setAttribute('aria-expanded',String(!tray.hidden))
+    const list=vertical()
+    list.hidden=!list.hidden
+    header.setAttribute('aria-expanded',String(!list.hidden))
   },'navLists')
   header.className=''
   header.setAttribute('aria-controls',tray.id)
   header.setAttribute('aria-expanded','true')
   const add=action('新建歌单','plus',()=>manager.create(),'createPlaylist',true)
   const more=action('管理歌单','more',()=>manager.choose(),'managePlaylists',true)
-  head.append(header,add,more)
+  drawerHead.append(action('新建歌单','plus',()=>manager.create(),'drawerCreate',true),
+    action('管理歌单','more',()=>manager.choose(),'drawerManage',true))
+  head.append(add,more)
   group.append(head,tray)
   const tab=(label:string,id:string)=>{
     const btn=action(label,'next',()=>manager.values.length?open():manager.create(),id)
@@ -37,22 +49,28 @@ export function playlistNav(manager:Playlists,pictures:Covers,
     return btn
   }
   const mobile=tab('歌单','mobileLists')
-  const paper=tab('我的歌单','paperLists')
   tabs.append(mobile)
-  aside.append(paper)
   function place() {
-    const horizontal=!small.matches && document.documentElement.dataset.theme==='paper'
-    paper.hidden=!horizontal
-    if(small.matches)tabs.after(group)
-    else if(horizontal)document.querySelector('aside')!.after(group)
-    else aside.append(group)
-    if(small.matches || horizontal) {
-      tray.hidden=false
-      header.setAttribute('aria-expanded','true')
+    if(small.matches) {
+      tabs.after(group)
+      drawerHead.prepend(header)
+      aside.append(drawer)
+    } else {
+      head.prepend(header)
+      aside.append(group)
+      drawer.remove()
+      pictures.release(drawerRows)
+      drawerRows.replaceChildren()
     }
+    tray.hidden=drawerRows.hidden=false
+    header.setAttribute('aria-controls',vertical().id)
+    header.setAttribute('aria-expanded','true')
   }
-  small.addEventListener('change',place)
-  new MutationObserver(place).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']})
+  small.addEventListener('change',()=>{
+    place()
+    rebuild()
+    highlight(library.classList.contains('playlistView')?manager.shown:undefined)
+  })
   place()
   const large=byId<HTMLImageElement>('collectionCover')
   const pencil=action('编辑歌单封面','edit',()=>{
@@ -77,8 +95,12 @@ export function playlistNav(manager:Playlists,pictures:Covers,
     }
   }
   function rebuild() {
-    pictures.release(tray)
-    tray.replaceChildren(...manager.values.map(list=>{
+    fill(tray)
+    if(small.matches)fill(drawerRows)
+  }
+  function fill(listEl:HTMLElement) {
+    pictures.release(listEl)
+    listEl.replaceChildren(...manager.values.map(list=>{
       const btn=document.createElement('button')
       btn.className='playlistRow'
       btn.title=list.name+' · '+list.ids.length+' 首'
@@ -96,25 +118,32 @@ export function playlistNav(manager:Playlists,pictures:Covers,
       return btn
     }))
     if(!manager.values.length) {
-      const empty=action('新建歌单','plus',()=>manager.create(),'firstPlaylist')
+      const empty=action('新建歌单','plus',()=>manager.create(),listEl===tray?'firstPlaylist':'drawerFirst')
       empty.className=''
-      tray.append(empty)
+      listEl.append(empty)
     }
   }
-  function update(inside:boolean,entry:Entry) {
+  function update(inside:boolean,entry?:Entry) {
     const p=inside?manager.shown:undefined
     library.classList.toggle('playlistView',inside)
     pencil.hidden=!p
     art(large,p,p?first(p):entry)
-    for(const tab of [mobile,paper]){
+    for(const tab of [mobile]){
       tab.classList.toggle('active',inside)
       tab.setAttribute('aria-pressed',String(inside))
     }
-    if(inside && !tray.querySelector('.active')) {
-      tray.hidden=false
+    highlight(p)
+  }
+  function highlight(p?:Playlist) {
+    if(p && !vertical().querySelector('.active')) {
+      vertical().hidden=false
       header.setAttribute('aria-expanded','true')
     }
-    const buttons=[...tray.children]
+    highlightRows(tray,p)
+    if(small.matches)highlightRows(drawerRows,p)
+  }
+  function highlightRows(rows:HTMLElement,p?:Playlist) {
+    const buttons=[...rows.children]
     for(const [i,btn] of buttons.entries()) {
       const active=!!p && manager.values[i]===p
       btn.classList.toggle('active',active)
@@ -122,7 +151,7 @@ export function playlistNav(manager:Playlists,pictures:Covers,
         btn.setAttribute('aria-current','page')
         // Keep the selected tile in view without scrolling the song list.
         const el=btn as HTMLElement
-        if(tray.scrollWidth>tray.clientWidth) {
+        if(rows===tray && tray.scrollWidth>tray.clientWidth) {
           const r=el.getBoundingClientRect(),t=tray.getBoundingClientRect()
           tray.scrollLeft+=Math.min(0,r.left-t.left)+Math.max(0,r.right-t.right)
         }

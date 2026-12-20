@@ -71,8 +71,6 @@ if (windows && (window as Window & {repriseFrame?:boolean}).repriseFrame) {
     max.title=large?'还原窗口':'最大化'
     max.setAttribute('aria-label',max.title)
   })
-  const main=document.querySelector('main')!
-  main.addEventListener('scroll',()=>main.classList.toggle('hasScroll',main.scrollTop>0),{passive:true})
   sendHost('window:ready')
 }
 
@@ -88,4 +86,44 @@ if(android || document.documentElement.dataset.frame) {
   const detail=document.getElementById('detail')!
   palette.observe(detail,{attributes:true,attributeFilter:['hidden']})
   update()
+}
+
+// The expanded artwork can scroll away. Keep its title in the native sticky
+// toolbar without remeasuring a single row during a fling.
+const main=document.querySelector('main')!
+const tools=main.querySelector<HTMLElement>('.toolbar')!
+const tabs=main.querySelector<HTMLElement>('.tabs')!
+const heading=document.getElementById('heading')!
+const pinned=document.createElement('b')
+pinned.id='pinnedHeading'
+pinned.setAttribute('aria-hidden','true')
+tools.querySelector('.quick')!.before(pinned)
+const summary=document.getElementById('summary')!
+function syncTitle() {
+  const title=heading.textContent??''
+  const info=summary.firstChild?.textContent?.trim()??''
+  if(pinned.title!==title)pinned.title=pinned.textContent=title
+  if(pinned.dataset.summary!==info)pinned.dataset.summary=info
+}
+syncTitle()
+const titleChanges=new MutationObserver(syncTitle)
+titleChanges.observe(heading,{childList:true})
+titleChanges.observe(summary,{childList:true})
+let headingWatch:IntersectionObserver|undefined
+const updateBar=()=>{
+  const h=tools.offsetHeight,t=tabs.offsetHeight
+  main.style.setProperty('--bar-height',h+'px')
+  main.style.setProperty('--tabs-height',t+'px')
+  headingWatch?.disconnect()
+  headingWatch=new IntersectionObserver(([entry])=>{
+    main.classList.toggle('withHeading',!entry.isIntersecting &&
+      entry.boundingClientRect.bottom<=h+t+main.getBoundingClientRect().top+1)
+  },{root:main,rootMargin:'-'+(h+t)+'px 0px 0px'})
+  headingWatch.observe(heading)
+}
+const sizes=new ResizeObserver(updateBar)
+sizes.observe(tools)
+sizes.observe(tabs)
+for(const area of [main,document.querySelector('aside')!]) {
+  area.addEventListener('scroll',()=>area.classList.toggle('hasScroll',area.scrollTop>0),{passive:true})
 }

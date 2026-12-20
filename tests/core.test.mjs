@@ -32,7 +32,7 @@ test('the first pass includes the introduction and the loop stops before B',()=>
 
 test('bad points cannot escape the decoder buffer',()=>{
   for(const [k,v] of [['a',-1],['a',NaN],['b',Infinity],['b',format.length+3],['b',point.a+100],
-      ['b',point.a],['a',point.b+1],['fade',-1],['fade',12001],['a',0.5]]) {
+      ['b',point.a],['a',point.b+1],['fade',-1],['fade',3*format.sampleRate+1],['a',0.5]]) {
     assert.equal(valid({...point,[k]:v},format),false)
   }
   assert.equal(maxFade({a:73,b:8000},format),73)

@@ -4,6 +4,7 @@ import json
 import io
 import struct
 import sys
+from local_fixture import tracks,main_menu
 import numpy as np
 import soundfile as sf
 from playwright.sync_api import sync_playwright, expect
@@ -51,16 +52,21 @@ def verify(browser):
     def seek(seconds):
         find('progress').evaluate("(q,n)=>{q.value=q.max*n/14;q.dispatchEvent(new Event('change'))}",seconds)
     def tools(key):
-        click('moreTools')
+        main_menu(p)
         click(key)
 
-    find('files').set_input_files({'buffer':flac_fixture(),'name':'余韵测试.flac','mimeType':'audio/flac'})
+    find('files').set_input_files([{'buffer':flac_fixture(),'name':'余韵测试.flac','mimeType':'audio/flac'},tracks()[0]])
     expect(find('title')).to_have_text('同舟')
     expect(find('currentLine')).to_have_text('船灯')
     tools('showEffects')
-    expect(find('gainReadout')).to_contain_text('-4.0 dB')
-    find('gainMode').select_option('album')
-    expect(find('gainReadout')).to_contain_text('-7.0 dB')
+    # Embedded ReplayGain values must not opt the listener into normalization.
+    expect(find('normalize')).not_to_be_checked()
+    expect(find('level')).to_have_value('75')
+    expect(find('normalizationStatus')).not_to_contain_text('-4.0 dB')
+    p.locator('#outputsList button[data-current=true]').click()
+    expect(p.locator('#gainMode,#gainReadout')).to_have_count(0)
+    assert p.locator('.eqBand input').evaluate_all('els=>els.every(el=>el.valueAsNumber===0)')
+    click('backOutputs')
     escape()
     seek(2.6)
     expect(find('currentLine')).to_have_text('天色')
@@ -88,7 +94,7 @@ def verify(browser):
     click('again')
     expect(find('reveal')).to_be_disabled()
     click('leaveBlind');click('cancel')
-    click('stats')
+    tools('stats')
     expect(find('statTime')).to_have_text('0 秒')
     escape()
     # Whole-song repeat must play past the file's embedded 4.5 s end.
@@ -105,7 +111,7 @@ def verify(browser):
     click('play')
     expect(find('currentLine')).to_have_text('船灯',timeout=3200)
     click('play')
-    print('FLAC gain tags, loop markers, synced lyrics, blind return, issue flags and exclusion passed')
+    print('Ignored FLAC gain tags, loop markers, synced lyrics, blind return, issue flags and exclusion passed')
 
     # The test profile contains no user records. Exercise two separate dates
     # so selecting one cannot accidentally wipe the other date's listening.
@@ -119,7 +125,7 @@ def verify(browser):
       await new Promise((y,n)=>{tx.oncomplete=y;tx.onerror=n})
       db.close()
     }""")
-    click('stats')
+    tools('stats')
     find('period').select_option('range')
     find('dateFrom').fill('2025-05-01');find('dateTo').fill('2025-05-02')
     expect(find('statTime')).to_have_text('42 秒')
@@ -145,12 +151,11 @@ def verify(browser):
     click('timer')
     find('minutes').fill('0');find('seconds').fill('4')
     click('noRanking');click('arm')
-    p.locator('aside button[data-view=demo]').click()
-    p.locator('#songs .songButton').first.click()
+    p.locator('#songs .songButton').nth(1).click()
     p.locator('body.playing').wait_for()
     p.locator('body.playing').wait_for(state='detached')
     assert p.evaluate("localStorage.getItem('reprise.recent')")==recent
-    click('stats')
+    tools('stats')
     expect(find('statTime')).to_have_text(before)
     expect(find('statSongs')).to_have_text('2 首')
     assert not errors,errors

@@ -1,6 +1,7 @@
 """Start while an old audio-device suspend is still in flight. Offline fixtures only."""
 import sys
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from playwright.sync_api import expect, sync_playwright
 from playback_cache import ROOT, VERSION, fixtures
 
@@ -22,9 +23,9 @@ window.level=()=>{
 }
 """
 
-def test(page):
+def test(page,paths):
     page.wait_for_selector('#dock[aria-busy=false]')
-    page.locator('#files').set_input_files(fixtures())
+    page.locator('#files').set_input_files(paths)
     songs=page.locator('#songs .songButton')
     expect(songs).to_have_count(2)
     songs.first.click()
@@ -69,7 +70,15 @@ def test(page):
 
 if __name__=='__main__':
     path=Path(sys.argv[1]) if len(sys.argv)>1 else ROOT/'dist'/VERSION/'Reprise.html'
-    with sync_playwright() as pw:
+    # Edge may corrupt multi-MiB inline Playwright payloads in atob().
+    # Keep both source files alive through delayed reads and rapid replay.
+    with TemporaryDirectory(prefix='reprise-audio-') as directory, sync_playwright() as pw:
+        paths=[]
+        for item in fixtures():
+            file=Path(directory)/item['name']
+            file.write_bytes(item['buffer'])
+            assert file.read_bytes()==item['buffer']
+            paths.append(file)
         browser=pw.chromium.launch(channel='msedge',args=['--mute-audio'])
         for size in [(1280,800),(412,890)]:
             page=browser.new_page(viewport=dict(zip(('width','height'),size)))
@@ -77,7 +86,7 @@ if __name__=='__main__':
             page.on('pageerror',lambda e:errors.append(str(e)))
             page.add_init_script(PROBE)
             page.goto(path.resolve().as_uri())
-            test(page)
+            test(page,paths)
             assert not errors,errors
             print(size,'late suspend, PCM, unavailable artwork, rapid replay, idle OK')
             page.close()

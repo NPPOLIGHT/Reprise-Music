@@ -2,7 +2,8 @@
 [data-theme=prism] .quick .panelButton {color:var(--ink)}
 [data-theme=prism] .quick .icon:hover,[data-theme=prism] .themePicker:hover {background:var(--glass)}
 [data-theme=prism] .quick .icon svg,[data-theme=prism] #dock .icon svg {filter:none}
-.toolbox[open] {inset:0;margin:auto;overflow:auto;width:min(465px,93vw);height:max-content;max-height:93dvh;padding:20px 25px 25px;display:block;border-radius:18px;background:var(--panel);animation:enter .21s ease-out}
+.toolbox:is([open],[data-sheet]) {inset:0;margin:auto;overflow:auto;width:min(465px,93vw);height:max-content;max-height:93dvh;padding:20px 25px 25px;border-radius:18px;background:var(--panel)}
+.toolbox[open] {display:block;animation:enter .21s ease-out}
 .toolbox .dialogTitle {margin-bottom:18px}
 .toolbox .panelBody {display:flex;flex-direction:column;gap:18px;font-size:14px}
 .toolbox h3 {margin:0;font-size:16px;font-weight:600}
@@ -44,7 +45,7 @@
 #ranking span {font-variant-numeric:tabular-nums;font-size:13px}
 #stats,#audio {flex:none;width:36px;height:36px}
 [data-theme=prism] :is(#stats,#timer,#audio,.themePicker) {background:var(--glass);box-shadow:none}
-[data-theme=prism] .toolbox[open] {background:linear-gradient(145deg,#181d32fa,#0c1021fc);border:1px solid #ffffff21}
+[data-theme=prism] .toolbox:is([open],[data-sheet]) {background:linear-gradient(145deg,#181d32fa,#0c1021fc);border:1px solid #ffffff21}
 [data-theme=prism] :is(.toolbox button,.toolbox select) {color:var(--ink)}
 [data-theme=prism] .timerSwitch button[aria-pressed=true] {color:var(--red);background:#10172d;box-shadow:inset 0 0 0 1px #59bcdf69}
 [data-theme=prism] .quick .icon:hover {color:var(--red)}
@@ -63,7 +64,7 @@
  [data-theme=night] .expanded #dock #timer {right:calc(2vw + 50px)}
  [data-theme=prism] .quick {gap:8px}
  [data-theme=prism] :is(#stats,#audio,.themePicker) {height:32px;width:32px}
- .toolbox[open] {inset:auto 0 0;width:100%;max-width:none;max-height:92dvh;padding:19px 21px 28px;border-radius:20px 20px 0 0}
+ .toolbox:is([open],[data-sheet]) {inset:auto 0 0;width:100%;max-width:none;max-height:92dvh;padding:19px 21px 28px;border-radius:20px 20px 0 0}
  #statsPanel {width:100%}
  .totals strong {font-size:16px}
  .toolbox .panelBody {gap:17px}
@@ -79,7 +80,7 @@
  .toolbar #find {font-size:12px}
 }
 @media(max-width:365px) {
- .toolbox[open] {padding-inline:14px}
+ .toolbox:is([open],[data-sheet]) {padding-inline:14px}
  .totals strong {font-size:14px}
  .statsHead label {font-size:12px}
  .statsHead select {padding-inline:5px}
@@ -96,3 +97,27 @@
 @media(max-width:745px) {
  .expanded #dock .extra #timer {pointer-events:auto}
 }
+
+/* Android system media picker */
+#libraryTools #scanMusic {grid-column:1/-1}
+#empty .emptyActions:has(#scanEmpty) {display:grid;grid-template-columns:repeat(2,minmax(0,145px));gap:9px}
+#empty .emptyActions:has(#scanEmpty[hidden]) {display:none}
+#empty .emptyActions #scanEmpty {grid-column:1/-1}
+#localScan .dialogTitle {margin-bottom:10px}
+#localScan .panelBody,#scanPicker {gap:9px}
+#scanPicker {display:grid;grid-template-columns:minmax(0,1fr)}
+#localScan .scanFilters {display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:8px}
+#scanPicker :is(input:not([type=checkbox]),select) {width:100%;min-width:0;text-overflow:ellipsis;font-size:14px;min-height:41px}
+#localScan .button {min-width:0;min-height:42px;padding:0 8px;gap:6px;font-size:13px}
+#localScan .button svg {width:17px;height:17px}
+#scanStatus,#localScan .fine {margin:0;line-height:1.6}
+#scanCount,#scanPages,#scanRows {font-size:12px;color:var(--tone);font-variant-numeric:tabular-nums}
+#scanPicker .check {min-height:34px;font-size:13px;flex-shrink:0}
+#scanRows {max-height:clamp(145px,32dvh,335px);overflow-y:auto;overscroll-behavior:contain;border-block:1px solid var(--line);line-height:1.6}
+#scanRows label {display:grid;align-items:center;grid-template-columns:auto minmax(0,1fr) auto;gap:11px;min-height:56px;padding:6px 8px;cursor:pointer}
+#scanRows label:has(input:checked) {background:var(--control)}
+#scanRows strong,#scanRows small {display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#scanRows strong {font-size:14px;font-weight:550;color:var(--ink)}
+#scanRows small {font-size:12px}
+#scanRows input:checked+span strong {color:var(--red)}
+#scanPrev svg {transform:rotate(180deg)}
